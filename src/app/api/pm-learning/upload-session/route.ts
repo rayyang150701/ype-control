@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_GAS_URL =
-  'https://script.google.com/macros/s/AKfycbzofi5NGKF9qv8q6JTnThYSp85OOqH2ElJ7d_zFWGtLP6QZ_92G2s1FTAb4BmYozeSkqw/exec';
-
 const BLOCKED_EXTENSIONS = ['.exe', '.bat', '.sh', '.cmd', '.com', '.vbs', '.msi', '.scr', '.ps1', '.reg', '.wsf'];
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 單檔上限 100MB
 
@@ -123,10 +120,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const gasUrl =
+    const gasUrl = (
       process.env.GOOGLE_APPS_SCRIPT_URL ||
       process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL ||
-      DEFAULT_GAS_URL;
+      ''
+    ).trim();
+
+    if (!gasUrl) {
+      return NextResponse.json(
+        { success: false, message: '系統尚未設定 GOOGLE_APPS_SCRIPT_URL 或 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數' },
+        { status: 500 }
+      );
+    }
 
     // 解析課程專屬資料夾 (一堂課程永遠只有一個資料夾)
     let targetFolderId = rootFolderId.trim();

@@ -10,7 +10,7 @@
  * 部署方式：貼上覆蓋原程式碼 → 部署 → 管理部署作業 → 編輯(鉛筆) → 版本選「新版本」→ 部署。
  * (網址不會改變，不需修改 .env)
  */
-var DEFAULT_TODO_FOLDER_ID = '11OWbYO9k7p_dfXKZ7Y1VsyJIBrZwg7Fn';
+var DEFAULT_TODO_FOLDER_ID = 'YOUR_DEFAULT_TODO_FOLDER_ID';
 var KEY_PREFIX = 'ype-key:';
 
 function doPost(e) {
