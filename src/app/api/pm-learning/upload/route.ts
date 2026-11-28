@@ -3,9 +3,6 @@ import { NextRequest, NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60; // 支援 Vercel Node.js Serverless 執行上限
 
-const DEFAULT_GAS_URL =
-  'https://script.google.com/macros/s/AKfycbzofi5NGKF9qv8q6JTnThYSp85OOqH2ElJ7d_zFWGtLP6QZ_92G2s1FTAb4BmYozeSkqw/exec';
-
 // 阻擋危險執行檔副檔名
 const BLOCKED_EXTENSIONS = ['.exe', '.bat', '.sh', '.cmd', '.com', '.vbs', '.msi', '.scr', '.ps1', '.reg', '.wsf'];
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 單檔上限 100MB
@@ -36,10 +33,18 @@ export async function GET() {
       );
     }
 
-    const gasUrl =
+    const gasUrl = (
       process.env.GOOGLE_APPS_SCRIPT_URL ||
       process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL ||
-      DEFAULT_GAS_URL;
+      ''
+    ).trim();
+
+    if (!gasUrl) {
+      return NextResponse.json(
+        { success: false, message: '系統尚未設定 GOOGLE_APPS_SCRIPT_URL 或 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數' },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -99,10 +104,18 @@ export async function POST(req: NextRequest) {
 
     // 3. 若為前置校驗請求 (action: 'validate')，通過校驗直接回傳核准與配置
     if (body.action === 'validate' || !base64) {
-      const gasUrl =
+      const gasUrl = (
         process.env.GOOGLE_APPS_SCRIPT_URL ||
         process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL ||
-        DEFAULT_GAS_URL;
+        ''
+      ).trim();
+
+      if (!gasUrl) {
+        return NextResponse.json(
+          { success: false, message: '系統尚未設定 GOOGLE_APPS_SCRIPT_URL 或 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數' },
+          { status: 500 }
+        );
+      }
 
       return NextResponse.json({
         success: true,
@@ -113,10 +126,18 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. 代理上傳轉發至 Google Apps Script
-    const gasUrl =
+    const gasUrl = (
       process.env.GOOGLE_APPS_SCRIPT_URL ||
       process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL ||
-      DEFAULT_GAS_URL;
+      ''
+    ).trim();
+
+    if (!gasUrl) {
+      return NextResponse.json(
+        { success: false, message: '系統尚未設定 GOOGLE_APPS_SCRIPT_URL 或 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數' },
+        { status: 500 }
+      );
+    }
 
     const targetFolderId = body.folderId ? String(body.folderId).trim() : folderId.trim();
 

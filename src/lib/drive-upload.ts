@@ -79,7 +79,9 @@ function fileToBase64(
   });
 }
 
-const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzofi5NGKF9qv8q6JTnThYSp85OOqH2ElJ7d_zFWGtLP6QZ_92G2s1FTAb4BmYozeSkqw/exec';
+function getGasUrl(): string {
+  return (process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL || '').trim();
+}
 
 export interface UploadProgressInfo {
   percent: number;
@@ -277,7 +279,8 @@ async function requestEnsureFolder(ctx: DriveFolderContext): Promise<string | nu
 
   // 2. 備援：直接呼叫 GAS
   try {
-    const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL || DEFAULT_GAS_URL;
+    const gasUrl = getGasUrl();
+    if (!gasUrl) return null;
     const res = await fetch(gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -361,7 +364,7 @@ export async function uploadFileToDrive(
   });
 
   const uploadId = options?.uploadId || generateUploadId();
-  const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL || DEFAULT_GAS_URL;
+  const gasUrl = getGasUrl();
   const payloadStr = JSON.stringify({
     fileName: file.name,
     mimeType: file.type || 'application/octet-stream',
@@ -372,6 +375,10 @@ export async function uploadFileToDrive(
 
   // 輔助函式：透過直接 GAS 端點直傳 (備援或 > 4MB 大檔案)
   const executeDirectGASUpload = async (): Promise<ActionItemAttachment> => {
+    if (!gasUrl) {
+      throw new Error('系統尚未設定 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數，無法直傳 Google 雲端硬碟');
+    }
+
     let simulatedPct = 30;
     onProgress?.(simulatedPct, 'uploading', {
       percent: simulatedPct,
@@ -592,7 +599,8 @@ export async function deleteFileFromDrive(fileId: string): Promise<boolean> {
 
   // 2. 備援：直接呼叫 GAS
   try {
-    const gasUrl = process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL || DEFAULT_GAS_URL;
+    const gasUrl = getGasUrl();
+    if (!gasUrl) return false;
     const res = await fetch(gasUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -607,5 +615,3 @@ export async function deleteFileFromDrive(fileId: string): Promise<boolean> {
     return false;
   }
 }
-
-
