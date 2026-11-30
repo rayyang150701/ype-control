@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { createPocProject, getClients } from '@/lib/actions';
+import { useAdmin } from '@/components/admin-context';
+import { createPocProject, getClients, type ProjectCreateSource } from '@/lib/actions';
 import { FolderPlus, Calendar, UserCheck, Users, Building2, Briefcase, Sparkles } from 'lucide-react';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
 import { ResponsiblePmSelect } from '@/components/shared/responsible-pm-select';
@@ -21,6 +22,10 @@ interface NewPocProjectDialogProps {
   clients?: Client[];
   defaultName?: string;
   defaultClientName?: string;
+  /** 開啟時預設的專案類別；不傳＝評估案（專案待辦頁的原本行為）。專案檢討會傳「已開案」 */
+  defaultCategory?: '評估案' | '已開案';
+  /** 修改紀錄的「來源頁」；不傳＝專案待辦 */
+  source?: ProjectCreateSource;
   onSuccess: (newProject?: any) => void;
 }
 
@@ -34,17 +39,20 @@ export function NewPocProjectDialog({
   clients: initialClients = [],
   defaultName = '',
   defaultClientName = '',
+  defaultCategory = '評估案',
+  source = '專案待辦',
   onSuccess,
 }: NewPocProjectDialogProps) {
   const { toast } = useToast();
+  const { setIsLoginDialogOpen } = useAdmin();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [clientList, setClientList] = useState<Client[]>(initialClients);
 
-  const [category, setCategory] = useState<'評估案' | '已開案'>('評估案');
+  const [category, setCategory] = useState<'評估案' | '已開案'>(defaultCategory);
   const [sourceType, setSourceType] = useState<ProjectSourceType>('億威內部自建專案');
   const [clientName, setClientName] = useState(() => cleanClientName(defaultClientName) || '億威電子');
   const [name, setName] = useState(defaultName || '');
-  const [caseNumber, setCaseNumber] = useState('POC');
+  const [caseNumber, setCaseNumber] = useState(defaultCategory === '評估案' ? 'POC' : '');
   const [expectedCompletionDate, setExpectedCompletionDate] = useState('');
   const [evaluationDate, setEvaluationDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [responsiblePm, setResponsiblePm] = useState('');
@@ -164,12 +172,13 @@ export function NewPocProjectDialog({
         evaluationDate: evaluationDate || undefined,
         tpmOfficeContact: tpmOfficeContact.trim() || undefined,
         projectPurpose,
+        source,
       });
 
       if (res.success) {
         toast({ title: '建立成功', description: `內部專案「${name}」已建立！` });
         setName('');
-        setCaseNumber('POC');
+        setCaseNumber(defaultCategory === '評估案' ? 'POC' : '');
         setExpectedCompletionDate('');
         setEvaluationDate(new Date().toISOString().slice(0, 10));
         setResponsiblePm('');
@@ -177,13 +186,15 @@ export function NewPocProjectDialog({
         setClientContact('');
         setVendorOrSupplier('');
         setProjectPurpose('');
-        setCategory('評估案');
+        setCategory(defaultCategory);
         setSourceType('億威內部自建專案');
         setClientName('億威電子');
         onOpenChange(false);
         onSuccess(res.data);
       } else {
         toast({ title: '建立失敗', description: res.message, variant: 'destructive' });
+        // 伺服器端沒有有效登入憑證 → 請重新登入
+        if ('needLogin' in res && res.needLogin) setIsLoginDialogOpen(true);
       }
     } catch (err: any) {
       toast({ title: '建立異常', description: err.message, variant: 'destructive' });
