@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { createPocProject, getClients } from '@/lib/actions';
 import { FolderPlus, Calendar, UserCheck, Users, Building2, Briefcase, Sparkles } from 'lucide-react';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
+import { ResponsiblePmSelect } from '@/components/shared/responsible-pm-select';
 import type { User, Client, ProjectSourceType } from '@/types';
 
 interface NewPocProjectDialogProps {
@@ -552,12 +553,7 @@ export function NewPocProjectDialog({
                 負責 PM (億威)
               </Label>
               <div className="mt-1">
-                <SearchableCombobox
-                  value={responsiblePm}
-                  onChange={setResponsiblePm}
-                  options={pmOptions}
-                  placeholder="選擇 PM 或輸入..."
-                />
+                <ResponsiblePmSelect value={responsiblePm} onChange={setResponsiblePm} options={pmOptions} users={users} />
               </div>
             </div>
 

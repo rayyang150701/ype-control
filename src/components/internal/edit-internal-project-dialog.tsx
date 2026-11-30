@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import { updateInternalProject, deleteInternalProject, clearActionItemsForProject, getClients } from '@/lib/actions';
 import { Edit2, Calendar, Trash2, UserCheck, Users, Building2, ShieldCheck, AlertTriangle, Clock, CheckCircle, Briefcase, Sparkles } from 'lucide-react';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
+import { ResponsiblePmSelect } from '@/components/shared/responsible-pm-select';
 import type { FullProject, User, Client, ProjectSourceType } from '@/types';
 
 interface EditInternalProjectDialogProps {
@@ -679,12 +680,7 @@ export function EditInternalProjectDialog({
                   負責 PM (億威)
                 </Label>
                 <div className="mt-1">
-                  <SearchableCombobox
-                    value={responsiblePm}
-                    onChange={setResponsiblePm}
-                    options={pmOptions}
-                    placeholder="選擇 PM 或輸入..."
-                  />
+                  <ResponsiblePmSelect value={responsiblePm} onChange={setResponsiblePm} options={pmOptions} users={users} />
                 </div>
               </div>
 
