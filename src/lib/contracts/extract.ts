@@ -4,7 +4,7 @@ const TIMEOUT_MS = 240_000;
 
 function buildPrompt(today: string): string {
   return `你是億威電子（乙方）的專案助理，要從「燁輝（甲方）的簽呈 PDF」和「PM 的想法與建議」整理出買賣合約與驗收文件需要的欄位。
-合約條款是固定範本，你只負責填欄位，不要撰寫或修改任何法律條款。
+合約條款是固定範本，你只負責填欄位，不要修改範本條款。唯一例外是 extraClauses（見規則 9）。
 
 規則：
 1. 以簽呈內容為準；PM 的想法與建議與簽呈衝突時，以 PM 為準，並在 warnings 註明。
@@ -22,6 +22,7 @@ function buildPrompt(today: string): string {
    純軟體、線材、箱體等不需現場實測的品項不用列。
 7. payments：付款期別與比例，比例合計 100。condition 要能直接套進「第○期款項於【condition】後」，只寫觸發事件（例：工程安裝施工完成、工程經甲方驗收合格），不要寫匯款天數。簽呈或 PM 沒提就用一期 100%，條件「乙方交付標的物經甲方確認及驗收完成及人員教育訓練完成」。
 8. projectName 用於合約標題（例：燁輝屏東廠露點監測系統專案）；productScope 用於「本產品僅提供甲方○○之功能」（例：屏東廠露點監測系統）。
+9. extraClauses：只有 PM 明確要求範本以外的條款時才寫（例：「加一條驗收前需提供操作手冊」），否則一律空陣列。每條一句完整條文，用「甲方／乙方」稱呼、語氣比照範本，不要加編號。每寫一條都要在 warnings 加上「已新增額外條款：○○，請法務確認」。
 
 只回傳 JSON，格式：
 {
@@ -34,6 +35,7 @@ function buildPrompt(today: string): string {
   "acceptanceDays": 60, "warrantyYears": 1, "includeSoftware": true,
   "items": [{"kind": "硬體|軟體", "name": "", "spec": "", "qty": 1, "unit": "個", "desc": "補充說明"}],
   "fieldTests": [{"device": "", "label": "點位1", "detail": "位置：", "checks": [{"item": "", "content": "", "note": ""}]}],
+  "extraClauses": [],
   "warnings": ["需要 PM 確認的事項"]
 }`;
 }

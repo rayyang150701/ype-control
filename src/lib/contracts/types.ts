@@ -45,6 +45,7 @@ export interface ContractData {
   includeSoftware: boolean; // 是否加入軟體保固條款
   items: AcceptItem[];
   fieldTests: FieldTest[];
+  extraClauses: string[]; // PM 要求的額外條款，放在「其他約定」
   warnings: string[];    // AI 不確定、需 PM 確認的事項（不輸出到文件）
 }
 
@@ -66,6 +67,7 @@ export function emptyContract(): ContractData {
     includeSoftware: true,
     items: [],
     fieldTests: [],
+    extraClauses: [],
     warnings: [],
   };
 }
@@ -118,6 +120,7 @@ export function normalizeContract(raw: any): ContractData {
         note: str(c?.note, 100),
       })).filter((c) => c.item || c.content),
     })).filter((f) => f.device),
+    extraClauses: list(raw.extraClauses, 10).map((s) => str(s, 1000)).filter(Boolean),
     warnings: list(raw.warnings, 20).map((w) => str(w, 300)).filter(Boolean),
   };
 }
@@ -146,7 +149,8 @@ export function rocDate(iso: string): { y: string; m: string; d: string; text: s
   return { ...r, text: `${r.y}年${r.m}月${r.d}日` };
 }
 
-export const money = (n: number) => `NT$${Math.round(n).toLocaleString('en-US')}元`;
+const BLANK = '＿＿＿＿';
+export const money = (n: number) => (n ? `NT$${Math.round(n).toLocaleString('en-US')}元` : `NT$${BLANK}元`);
 
 /** 依比例算各期金額；最後一期吸收四捨五入差額，總和必等於合約總價 */
 export function paymentAmounts(amount: number, payments: PaymentTerm[]): number[] {
@@ -165,21 +169,21 @@ export function paymentTexts(c: ContractData): string[] {
   const amounts = paymentAmounts(c.amount, c.payments);
   return c.payments.map(
     (p, i) =>
-      `第${zhNumber(i + 1)}期款項於${p.condition}後，甲方應給付乙方總價金之${p.percent}%，為${money(amounts[i])}整${tax}。甲方於收到乙方發票後30日內將款項匯款至乙方指定帳戶。`,
+      `第${zhNumber(i + 1)}期款項於${p.condition || BLANK}後，甲方應給付乙方總價金之${p.percent || BLANK}%，為${money(amounts[i])}整${tax}。甲方於收到乙方發票後30日內將款項匯款至乙方指定帳戶。`,
   );
 }
 
-/** 產生文件前的檢查；回傳的訊息會擋下產出 */
-export function validateContract(c: ContractData): string[] {
-  const errs: string[] = [];
-  if (!c.projectName) errs.push('請填寫專案名稱');
-  if (!c.amount) errs.push('請填寫合約金額');
-  if (!c.deliveryDate) errs.push('請填寫交貨期限');
+/** 草稿裡留空、需要 PM 補的地方；不擋產出，列在下載畫面提醒 */
+export function missingFields(c: ContractData): { keyword: string; text: string }[] {
+  const out: { keyword: string; text: string }[] = [];
+  if (!c.projectName) out.push({ keyword: '專案名稱', text: '專案名稱留空' });
+  if (!c.amount) out.push({ keyword: '金額', text: '合約金額留空' });
+  if (!c.deliveryDate) out.push({ keyword: '交貨', text: '交貨期限留空' });
   const sum = c.payments.reduce((a, p) => a + p.percent, 0);
-  if (Math.abs(sum - 100) > 0.001) errs.push(`付款比例合計為 ${sum}%，必須等於 100%`);
-  if (c.payments.some((p) => !p.condition)) errs.push('每一期付款都要填寫付款條件');
-  if (!c.items.length) errs.push('至少要有一個驗收品項');
-  return errs;
+  if (Math.abs(sum - 100) > 0.001) out.push({ keyword: '付款比例', text: `付款比例合計 ${sum}%，不是 100%` });
+  if (c.payments.some((p) => !p.condition)) out.push({ keyword: '付款條件', text: '有付款期別沒有付款條件' });
+  if (!c.items.length) out.push({ keyword: '驗收品項', text: '驗收品項是空的' });
+  return out;
 }
 
 /** 轉成 docxtemplater 用的資料 */
@@ -194,9 +198,10 @@ export function templateData(c: ContractData) {
   });
   const hardware = c.items.filter((i) => i.kind === '硬體').map(row);
   const software = c.items.filter((i) => i.kind === '軟體').map(row);
+  const projectName = c.projectName || `${BLANK}專案`;
   return {
-    projectName: c.projectName,
-    productScope: c.productScope || c.projectName,
+    projectName,
+    productScope: c.productScope || projectName,
     amountText: `${money(c.amount)}(${c.taxType})`,
     deliveryDateRoc: rocDate(c.deliveryDate).text,
     payments: paymentTexts(c).map((text) => ({ text })),
@@ -209,9 +214,12 @@ export function templateData(c: ContractData) {
     signM: sign.m,
     signD: sign.d,
     signDateRoc: c.signDate ? sign.text : '＿＿＿年＿＿月＿＿日',
-    acceptItems: c.items.map((it, i) => ({ no: i + 1, kind: it.kind, name: it.name, spec: it.spec, qty: it.qty })),
+    acceptItems: c.items.length
+      ? c.items.map((it, i) => ({ no: i + 1, kind: it.kind, name: it.name, spec: it.spec, qty: it.qty }))
+      : [{ no: 1, kind: '', name: BLANK, spec: '', qty: '' }],
     hardware: hardware.length ? hardware : [{ no: '', name: '（無）', desc: '', note: '' }],
     software: software.length ? software : [{ no: '', name: '（無）', desc: '', note: '' }],
     fieldTests: c.fieldTests,
+    extraClauses: c.extraClauses,
   };
 }
