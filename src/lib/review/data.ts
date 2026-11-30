@@ -5,7 +5,8 @@
  * 或沒有設定 Supabase 連線時，自動改用去識別化樣本（展示模式），絕不寫入資料庫。
  */
 import { createClient } from '@/lib/supabase/server';
-import { getAllProjectsForInternal, getProjectInfoForReview } from '@/lib/actions';
+import { getAllProjectsForInternal, getProjectInfoForReview, getUsers } from '@/lib/actions';
+import { isResponsiblePerson } from './permissions';
 import { buildDemoDatasets } from './__fixtures__/demo-data';
 import { toDateStr } from './dates';
 import type {
@@ -223,7 +224,10 @@ export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoad
   if (forceDemo) return demoResult(buildDemoDatasets(), DEMO_NOTICE_FORCED);
   if (!supabaseConfigured()) return demoResult(buildDemoDatasets(), DEMO_NOTICE_NO_DB);
   try {
-    const all = await getAllProjectsForInternal();
+    const [all, users] = await Promise.all([getAllProjectsForInternal(), getUsers()]);
+    const accounts = users.filter((u) => u.status === 'active');
+    const pmIsAccount = (pm: string) =>
+      !pm || accounts.some((u) => isResponsiblePerson(pm, { displayName: u.displayName, email: u.email, username: u.username }));
     const projects: ReviewProjectInfo[] = all
       .filter((p) => p.projectCategory === '已開案' && (p.internalStatus === 'in_progress' || p.internalStatus === 'on_hold'))
       .map((p) => ({
@@ -232,6 +236,7 @@ export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoad
         caseNumber: p.caseNumber || '',
         responsiblePm: p.responsiblePm || '',
         clientName: p.clientName || '',
+        responsiblePmIsAccount: pmIsAccount(p.responsiblePm || ''),
       }));
     return { mode: 'live', data: await loadDatasetsFromDb(projects) };
   } catch (e) {

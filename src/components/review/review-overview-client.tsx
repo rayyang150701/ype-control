@@ -96,7 +96,10 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
                   </Link>
                   {ds.project.caseNumber && <div className="text-[11px] text-slate-400">{ds.project.caseNumber}</div>}
                 </td>
-                <td className="px-3 py-2 text-slate-700">{ds.project.responsiblePm || '—'}</td>
+                <td className="px-3 py-2 text-slate-700">
+                  {ds.project.responsiblePm || '—'}
+                  <PmAccountWarning ds={ds} />
+                </td>
                 {s.hasSchedule ? (
                   <>
                     <td className="px-3 py-2 text-right font-semibold">{s.progress}%</td>
@@ -141,7 +144,10 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate font-bold text-slate-900">{ds.project.name}</div>
-                <div className="text-xs text-slate-500">負責人 {ds.project.responsiblePm || '—'}</div>
+                <div className="text-xs text-slate-500">
+                  負責人 {ds.project.responsiblePm || '—'}
+                  <PmAccountWarning ds={ds} />
+                </div>
               </div>
               {s.hasSchedule ? <DelayBadge days={s.delayDays} /> : <span className="text-xs text-slate-400">尚未匯入</span>}
             </div>
@@ -190,6 +196,15 @@ function ChangeNote({ s }: { s: ProjectSummary }) {
   return (
     <div className={`text-[11px] font-semibold ${s.forecastMovedDays > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
       比上次 {signed(s.forecastMovedDays)} 天
+    </div>
+  );
+}
+
+function PmAccountWarning({ ds }: { ds: ProjectScheduleDataset }) {
+  if (ds.project.responsiblePmIsAccount !== false) return null;
+  return (
+    <div className="text-[11px] font-semibold text-amber-700 print:hidden" title="請到「專案待辦」編輯專案，把負責 PM 改選為系統帳號">
+      ⚠ 不是系統帳號，請改選
     </div>
   );
 }

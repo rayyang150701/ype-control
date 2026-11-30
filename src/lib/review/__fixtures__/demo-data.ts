@@ -175,7 +175,8 @@ function buildSampleC(): ProjectScheduleDataset {
 
 function buildSampleD(): ProjectScheduleDataset {
   return {
-    project: { id: 'sample-d', name: '樣本專案 D', caseNumber: 'DEMO-D', responsiblePm: '人員 B', clientName: '客戶乙' },
+    // 負責人不是系統帳號的例子（總表會提示改選）
+    project: { id: 'sample-d', name: '樣本專案 D', caseNumber: 'DEMO-D', responsiblePm: '人員 X', clientName: '客戶乙', responsiblePmIsAccount: false },
     tasks: [],
     baseline: null,
     delayReasons: [],
