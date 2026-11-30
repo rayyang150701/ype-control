@@ -2,8 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { FileDown } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { FileDown, FolderPlus } from 'lucide-react';
+import { useAdmin } from '@/components/admin-context';
+import { NewPocProjectDialog } from '@/components/internal/new-poc-project-dialog';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import { getUsers } from '@/lib/actions';
+import type { User } from '@/types';
 import { computeProjectReview, signed, type ProjectSummary } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
@@ -22,6 +28,58 @@ export function ReviewOverviewClient(props: Props) {
     <ReviewViewGate mode={props.mode}>
       <OverviewInner {...props} />
     </ReviewViewGate>
+  );
+}
+
+/**
+ * 「＋新增專案」：和「專案待辦」頁共用同一個新增專案對話框（NewPocProjectDialog → createPocProject，寫同一張 projects 表），
+ * 顯示條件也和專案待辦頁一樣（isAdmin＝管理者或億威 PM）。從這裡開啟時類別預設「已開案」。
+ * 展示模式不寫資料庫：按鈕停用並提示。
+ */
+function NewProjectButton({ mode }: { mode: ReviewDataMode }) {
+  const { isAdmin, isLoaded } = useAdmin();
+  const router = useRouter();
+  const { toast } = useToast();
+  const [open, setOpen] = useState(false);
+  const [users, setUsers] = useState<User[]>([]);
+
+  useEffect(() => {
+    if (open && !users.length) getUsers().then((u) => setUsers(u ?? [])).catch(() => {});
+  }, [open, users.length]);
+
+  if (mode === 'demo') {
+    return (
+      // 停用的按鈕不會顯示 title，所以提示放在外層
+      <span title="展示模式不能新增專案（不會寫入資料庫）" className="inline-flex">
+        <Button size="sm" disabled aria-label="新增專案（展示模式不能新增專案）">
+          <FolderPlus className="mr-1 h-4 w-4" />
+          新增專案
+        </Button>
+      </span>
+    );
+  }
+  if (!isLoaded || !isAdmin) return null;
+  return (
+    <>
+      <Button size="sm" onClick={() => setOpen(true)}>
+        <FolderPlus className="mr-1 h-4 w-4" />
+        新增專案
+      </Button>
+      <NewPocProjectDialog
+        open={open}
+        onOpenChange={setOpen}
+        users={users}
+        defaultCategory="已開案"
+        onSuccess={(proj) => {
+          router.refresh(); // 總表重新讀取，出現新專案
+          if (proj?.id && proj.projectCategory === '已開案') {
+            router.push(`/project-review/${encodeURIComponent(proj.id)}/plan`);
+          } else {
+            toast({ title: '評估案不會出現在專案檢討會', description: '已在「專案待辦」建立；轉成已開案後才會出現在這裡。' });
+          }
+        }}
+      />
+    </>
   );
 }
 
@@ -68,6 +126,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             <FileDown className="mr-1 h-4 w-4" />
             匯出 PDF
           </Button>
+          <NewProjectButton mode={mode} />
         </div>
       </div>
 
