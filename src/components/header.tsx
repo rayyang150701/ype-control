@@ -379,6 +379,21 @@ export function Header() {
             </Link>
           )}
 
+          {/* 合約草稿 - 僅管理者 (admin) 與億威 PM (management) 可見 */}
+          {permissions.contracts.canView && (
+            <Link
+              href="/contracts"
+              prefetch={true}
+              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
+                pathname.startsWith('/contracts')
+                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
+              }`}
+            >
+              <span>📝 合約草稿</span>
+            </Link>
+          )}
+
           {/* 5. 專案-KM - 訪客無法檢視（看不到 icon）；Monitor/Execution/Management/Admin 開放 */}
           {permissions.km.canView && (
             <Link
@@ -416,6 +431,8 @@ export function Header() {
             ? '👥 成員管理：維護系統使用者、所屬客戶與部門'
             : pathname.startsWith('/schedules')
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
+            : pathname.startsWith('/contracts')
+            ? '📝 合約草稿：PM 專屬合約草稿產生與管理'
             : pathname.startsWith('/km')
             ? '📚 專案-KM：跨專案關鍵文件、教育訓練教材與驗收資料即時檢索'
             : pathname.startsWith('/project-variance')

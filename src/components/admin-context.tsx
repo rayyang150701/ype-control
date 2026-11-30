@@ -19,6 +19,7 @@ export interface RolePermissions {
   gapAnalysis: ModulePermission;  // 專案 Gap-analysis
   km: ModulePermission;           // 專案 KM
   map: ModulePermission;          // 專案 MAP
+  contracts: ModulePermission;    // 合約草稿（僅管理者與億威PM可見）
 }
 
 export interface RoleInfo {
@@ -78,6 +79,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         gapAnalysis: { canView: true, canManage: true },
         km: { canView: true, canManage: true },
         map: { canView: true, canManage: true },
+        contracts: { canView: true, canManage: true },
       };
     case 'management':
       return {
@@ -87,6 +89,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         gapAnalysis: { canView: true, canManage: true },
         km: { canView: true, canManage: true },
         map: { canView: false, canManage: false }, // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        contracts: { canView: true, canManage: true },
       };
     case 'execution':
       return {
@@ -96,6 +99,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         gapAnalysis: { canView: true, canManage: false }, // Gap: 僅能檢視
         km: { canView: true, canManage: false },        // KM: 僅能檢視
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        contracts: { canView: false, canManage: false },
       };
     case 'monitor':
       return {
@@ -105,6 +109,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         gapAnalysis: { canView: true, canManage: false }, // Gap: 僅能檢視
         km: { canView: true, canManage: false },        // KM: 僅能檢視
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        contracts: { canView: false, canManage: false },
       };
     case 'guest':
     default:
@@ -115,6 +120,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         gapAnalysis: { canView: false, canManage: false }, // Gap: 無法檢視、編輯 (看不到 icon)
         km: { canView: false, canManage: false },        // KM: 無法檢視、編輯 (看不到 icon)
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        contracts: { canView: false, canManage: false },
       };
   }
 }
