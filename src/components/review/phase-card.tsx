@@ -160,10 +160,23 @@ function defaultFaTaskId(faTasks: TaskRow[]): string {
 }
 
 /** 階段卡上的 F/A 表單：和實際進度頁存的是同一筆資料（同一個 server action、同一套檢查） */
+
+/** F/A 表單上方的提示：被推遲的天數不用填，只說明自身延誤 */
+function OwnDelayHint({ pushedDays, pushedBy, ownDays }: { pushedDays: number; pushedBy: string | null; ownDays: number }) {
+  if (pushedDays <= 0) return null;
+  return (
+    <p className="rounded bg-white/70 px-2 py-1 text-[11px] leading-snug text-slate-600">
+      只需說明<b>自身延誤 {ownDays} 天</b>；被{pushedBy ? `「${pushedBy}」` : '前面任務'}推遲的 {pushedDays} 天不用填 F/A。
+      被推遲之後為了配合現場（例如等待停線排程）多等的時間屬於自身延誤，請照實填寫。
+    </p>
+  );
+}
+
 function PhaseFaForm({
   initial,
   faTasks,
   defaultDays = 0,
+  hint,
   busy,
   onCancel,
   onSubmit,
@@ -171,6 +184,7 @@ function PhaseFaForm({
   initial?: DelayReason;
   faTasks: TaskRow[];
   defaultDays?: number;
+  hint?: React.ReactNode;
   busy: boolean;
   onCancel: () => void;
   onSubmit: (input: DelayReasonInput) => Promise<boolean>;
@@ -188,6 +202,7 @@ function PhaseFaForm({
         if (ok) onCancel();
       }}
     >
+      {hint}
       {faTasks.length > 1 && (
         <select className={inputCls} value={taskId} onChange={(e) => setTaskId(e.target.value)} aria-label="延誤的任務">
           {faTasks.map((r) => (
@@ -274,8 +289,8 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
 
       <div className="mt-1">{headline}</div>
       {pushedDays > 0 && (
-        <div className="text-xs font-semibold text-slate-600" title="被前面階段推遲的天數不用 F/A 說明">
-          其中{pushedBy ? <>被「{pushedBy}」</> : '被前面任務'}推遲 <b>{pushedDays}</b> 天，自身延誤 <b>{ownDelayDays ?? 0}</b> 天
+        <div className="text-xs font-semibold text-slate-600" title="被前面階段推遲的天數不用 F/A 說明，只說明自身延誤">
+          延誤 +{(ownDelayDays ?? 0) + pushedDays} 天＝被{pushedBy ? <>「{pushedBy}」</> : '前面任務'}推遲 <b>{pushedDays}</b> 天＋自身 <b>{ownDelayDays ?? 0}</b> 天
         </div>
       )}
       {row.addedAfterBaseline && <div className="text-xs font-semibold text-slate-500">開案版本之後新增的階段，不計延誤</div>}
@@ -316,6 +331,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
                 return (
                   <li key={g.key}>
                     <PhaseFaForm
+                      hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
                       initial={single}
                       faTasks={faTasks}
                       busy={busy}
@@ -353,6 +369,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
                         faEditingId === r.id ? (
                           <li key={r.id}>
                             <PhaseFaForm
+                              hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
                               initial={r}
                               faTasks={faTasks}
                               busy={busy}
@@ -387,6 +404,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
         {faAdding && (
           <div className="mt-2">
             <PhaseFaForm
+              hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
               faTasks={faTasks}
               busy={busy}
               defaultDays={unexplainedDays !== null && unexplainedDays > 0 ? unexplainedDays : 0}
@@ -405,7 +423,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
             {unexplainedDays > 0 ? (
               <span>
                 尚有 <b>{unexplainedDays}</b> 天未說明原因
-                {pushedDays > 0 && FA_COVERS === 'own' ? '（被推遲的天數不用說明）' : ''}
+                {pushedDays > 0 && FA_COVERS === 'own' ? `（只算自身延誤；被推遲的 ${pushedDays} 天不用說明）` : ''}
               </span>
             ) : (
               <span>

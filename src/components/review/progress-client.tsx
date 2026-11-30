@@ -331,7 +331,15 @@ function TaskProgressCard({
             <FaForm
               taskId={t.id}
               busy={busy}
-              defaultDays={delay && delay > faTotal ? delay - faTotal : 0}
+              defaultDays={delay && delay - row.pushedDays > faTotal ? delay - row.pushedDays - faTotal : 0}
+              hint={
+                row.pushedDays > 0 ? (
+                  <p className="rounded bg-white/70 px-2 py-1 text-[11px] leading-snug text-slate-600">
+                    只需說明<b>自身延誤 {Math.max(0, (delay ?? 0) - row.pushedDays)} 天</b>；被前面任務推遲的 {row.pushedDays} 天不用填 F/A。
+                    被推遲之後為了配合現場（例如等待停線排程）多等的時間屬於自身延誤，請照實填寫。
+                  </p>
+                ) : null
+              }
               onCancel={() => setFaEditing(null)}
               onSubmit={(input) => onSaveFa(null, input)}
             />
@@ -346,6 +354,7 @@ function FaForm({
   taskId,
   initial,
   defaultDays = 0,
+  hint,
   busy,
   onCancel,
   onSubmit,
@@ -353,6 +362,7 @@ function FaForm({
   taskId: string;
   initial?: DelayReason;
   defaultDays?: number;
+  hint?: React.ReactNode;
   busy: boolean;
   onCancel: () => void;
   onSubmit: (input: DelayReasonInput) => Promise<boolean>;
@@ -369,6 +379,7 @@ function FaForm({
         if (ok) onCancel();
       }}
     >
+      {hint}
       <div className="grid grid-cols-[1fr_5.5rem] gap-2">
         <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as DelayReasonCategory)} aria-label="分類">
           {DELAY_REASON_CATEGORIES.map((c) => (

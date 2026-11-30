@@ -21,8 +21,9 @@ const phase = (name) => view.phases.find((p) => p.row.task.name === name);
 const verify = phase('驗證階段');
 assert.strictEqual(verify.row.delayDays, 304, '驗證階段延遲應為 304 天');
 assert.deepStrictEqual(verify.fa.map((f) => f.days).sort((x, y) => x - y), [126, 179], '驗證階段 F/A 應為 126＋179 天');
-// 自動順延（2026-11-30 Ray 決定）：驗證階段的開始被安裝階段推遲 69 天，這 69 天不用 F/A 說明，
-// 自身延誤＝304 − 69＝235；F/A 合計 305 比自身延誤多 70 天 → 畫面提醒
+// 自動順延（2026-11-30 Ray 決定「只解釋自身延誤」）：驗證階段的開始被安裝階段推遲 69 天，這 69 天不用 F/A 說明，
+// 自身延誤＝304 − 69＝235；簡報上的 F/A 合計 305 是解釋整段延誤（舊做法），所以畫面提醒「F/A 比自身延誤多 70 天」。
+// 這是預期的提示，不是錯誤（見同資料夾 README.md）。
 assert.strictEqual(view.reschedule.status, 'engine', '樣本 A 有相依，應依相依自動順延');
 assert.strictEqual(verify.pushedDays, 69, '驗證階段應被安裝階段推遲 69 天');
 assert.strictEqual(verify.pushedBy, '安裝階段');
