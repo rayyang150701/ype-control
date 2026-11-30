@@ -1,0 +1,58 @@
+{
+ "name":"專案 A-v1",
+ "projectStart":"2025-05-21",
+ "calendar":{"workWeek":[1,2,3,4,5],"exceptions":[
+  {"from":"2025-05-30","to":"2025-05-30","working":false},
+  {"from":"2025-10-06","to":"2025-10-06","working":false},
+  {"from":"2025-10-10","to":"2025-10-10","working":false}
+ ]},
+ "tasks":[
+  {"id":1,"name":"任務 01","outlineLevel":1,"parentId":null,"summary":true,"mode":"auto","duration":180,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":2,"name":"任務 02","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2025-07-02","actualFinish":"2025-07-02","percentComplete":100,"owner":null},
+  {"id":3,"name":"任務 03","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":42,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":4,"name":"任務 04","outlineLevel":3,"parentId":3,"summary":false,"mode":"auto","duration":2,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2025-07-03","actualFinish":"2025-07-04","percentComplete":100,"owner":null},
+  {"id":5,"name":"任務 05","outlineLevel":3,"parentId":3,"summary":false,"mode":"auto","duration":4,"milestone":false,"constraintType":"FNET","constraintDate":"2025-07-14","actualStart":"2025-07-09","actualFinish":"2025-07-14","percentComplete":100,"owner":null},
+  {"id":6,"name":"任務 06","outlineLevel":3,"parentId":3,"summary":false,"mode":"auto","duration":2,"milestone":false,"constraintType":"FNET","constraintDate":"2025-07-16","actualStart":"2025-07-15","actualFinish":"2025-07-16","percentComplete":100,"owner":null},
+  {"id":7,"name":"任務 07","outlineLevel":3,"parentId":3,"summary":false,"mode":"auto","duration":9,"milestone":false,"constraintType":"FNET","constraintDate":"2025-07-28","actualStart":"2025-07-16","actualFinish":"2025-07-28","percentComplete":100,"owner":null},
+  {"id":8,"name":"任務 08","outlineLevel":3,"parentId":3,"summary":false,"mode":"auto","duration":24,"milestone":false,"constraintType":"FNET","constraintDate":"2025-08-29","actualStart":"2025-07-29","actualFinish":"2025-08-29","percentComplete":100,"owner":null},
+  {"id":9,"name":"任務 09","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":76,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":10,"name":"任務 10","outlineLevel":3,"parentId":9,"summary":false,"mode":"auto","duration":68,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2025-09-01","actualFinish":"2025-12-05","percentComplete":100,"owner":null},
+  {"id":11,"name":"任務 11","outlineLevel":3,"parentId":9,"summary":false,"mode":"auto","duration":7,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2025-12-08","actualFinish":"2025-12-16","percentComplete":100,"owner":null},
+  {"id":12,"name":"任務 12","outlineLevel":3,"parentId":9,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2025-12-17","actualFinish":"2025-12-17","percentComplete":100,"owner":null},
+  {"id":13,"name":"任務 13","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":21,"milestone":false,"constraintType":"SNET","constraintDate":"2025-08-26","actualStart":"2025-12-18","actualFinish":null,"percentComplete":19,"actualDuration":4.0,"owner":null},
+  {"id":14,"name":"任務 14","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":39,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":15,"name":"任務 15","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":16,"name":"任務 16","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null}
+ ],
+ "links":[
+  {"pred":2,"succ":3,"type":"FS","lag":0},
+  {"pred":4,"succ":5,"type":"FS","lag":0},
+  {"pred":5,"succ":6,"type":"FS","lag":0},
+  {"pred":8,"succ":9,"type":"FS","lag":0},
+  {"pred":10,"succ":11,"type":"FS","lag":0},
+  {"pred":11,"succ":12,"type":"FS","lag":0},
+  {"pred":9,"succ":13,"type":"FS","lag":0},
+  {"pred":13,"succ":14,"type":"FS","lag":0},
+  {"pred":14,"succ":15,"type":"FS","lag":0},
+  {"pred":14,"succ":16,"type":"FS","lag":0}
+ ],
+ "expected":[
+  {"id":1,"start":"2025-07-02","finish":"2026-03-12","critical":true,"percent":68,"totalFloat":0.0},
+  {"id":2,"start":"2025-07-02","finish":"2025-07-02","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":3,"start":"2025-07-03","finish":"2025-08-29","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":4,"start":"2025-07-03","finish":"2025-07-04","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":5,"start":"2025-07-09","finish":"2025-07-14","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":6,"start":"2025-07-15","finish":"2025-07-16","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":7,"start":"2025-07-16","finish":"2025-07-28","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":8,"start":"2025-07-29","finish":"2025-08-29","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":9,"start":"2025-09-01","finish":"2025-12-17","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":10,"start":"2025-09-01","finish":"2025-12-05","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":11,"start":"2025-12-08","finish":"2025-12-16","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":12,"start":"2025-12-17","finish":"2025-12-17","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":13,"start":"2025-12-18","finish":"2026-01-15","critical":true,"percent":19,"totalFloat":0.0},
+  {"id":14,"start":"2026-01-16","finish":"2026-03-11","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":15,"start":"2026-03-12","finish":"2026-03-12","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":16,"start":"2026-03-12","finish":"2026-03-12","critical":true,"percent":0,"totalFloat":0.0}
+ ],
+ "expectedProject":{"start":"2025-07-02","finish":"2026-03-12"}
+}

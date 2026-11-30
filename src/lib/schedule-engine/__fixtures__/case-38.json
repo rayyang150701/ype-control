@@ -1,0 +1,42 @@
+{
+ "name":"專案 U-v1",
+ "projectStart":"2025-05-21",
+ "calendar":{"workWeek":[1,2,3,4,5],"exceptions":[
+  {"from":"2025-05-30","to":"2025-05-30","working":false},
+  {"from":"2025-10-06","to":"2025-10-06","working":false},
+  {"from":"2025-10-10","to":"2025-10-10","working":false}
+ ]},
+ "tasks":[
+  {"id":1,"name":"任務 01","outlineLevel":1,"parentId":null,"summary":true,"mode":"auto","duration":168,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":2,"name":"任務 02","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":58,"milestone":false,"constraintType":"SNET","constraintDate":"2025-03-20","actualStart":"2025-03-20","actualFinish":null,"percentComplete":79,"actualDuration":45.54,"owner":null},
+  {"id":3,"name":"任務 03","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":10,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":4,"name":"任務 04","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":45,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":5,"name":"任務 05","outlineLevel":3,"parentId":4,"summary":false,"mode":"auto","duration":10,"milestone":false,"constraintType":"FNET","constraintDate":"2025-07-02","actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":6,"name":"任務 06","outlineLevel":3,"parentId":4,"summary":false,"mode":"auto","duration":35,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":7,"name":"任務 07","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":45,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":8,"name":"任務 08","outlineLevel":3,"parentId":7,"summary":false,"mode":"auto","duration":42,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":9,"name":"任務 09","outlineLevel":3,"parentId":7,"summary":false,"mode":"auto","duration":3,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":10,"name":"任務 10","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":10,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null}
+ ],
+ "links":[
+  {"pred":2,"succ":3,"type":"FS","lag":0},
+  {"pred":3,"succ":5,"type":"FS","lag":0},
+  {"pred":5,"succ":6,"type":"FS","lag":0},
+  {"pred":6,"succ":8,"type":"FS","lag":0},
+  {"pred":8,"succ":9,"type":"FS","lag":0},
+  {"pred":9,"succ":10,"type":"FS","lag":0}
+ ],
+ "expected":[
+  {"id":1,"start":"2025-03-20","finish":"2025-11-13","critical":true,"percent":27,"totalFloat":0.0},
+  {"id":2,"start":"2025-03-20","finish":"2025-06-10","critical":true,"percent":79,"totalFloat":0.0},
+  {"id":3,"start":"2025-06-11","finish":"2025-06-24","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":4,"start":"2025-06-25","finish":"2025-08-26","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":5,"start":"2025-06-25","finish":"2025-07-08","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":6,"start":"2025-07-09","finish":"2025-08-26","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":7,"start":"2025-08-27","finish":"2025-10-30","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":8,"start":"2025-08-27","finish":"2025-10-27","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":9,"start":"2025-10-28","finish":"2025-10-30","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":10,"start":"2025-10-31","finish":"2025-11-13","critical":true,"percent":0,"totalFloat":0.0}
+ ],
+ "expectedProject":{"start":"2025-03-20","finish":"2025-11-13"}
+}
