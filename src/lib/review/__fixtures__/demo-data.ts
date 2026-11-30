@@ -10,6 +10,7 @@
  * 樣本 B／C／D 用來展示多專案總表（小延誤、提前、尚未匯入開案版本）。
  */
 import { buildReviewSnapshot } from '../calc';
+import { buildCaseDemoDatasets } from './demo-from-cases';
 import { mergeImportedTasks } from '../import';
 import type {
   CorrectiveAction,
@@ -185,6 +186,15 @@ function buildSampleD(): ProjectScheduleDataset {
   };
 }
 
+/**
+ * 展示模式的全部專案：樣本 A（驗收數字）＋用軌道 A 案例組的 11 個展示專案＋樣本 D（尚未匯入、負責人非帳號）。
+ * 樣本 B／C 保留函式供參考，但不放進總表（已由案例資料取代）。
+ */
 export function buildDemoDatasets(): ProjectScheduleDataset[] {
-  return [buildSampleA(), buildSampleB(), buildSampleC(), buildSampleD()];
+  return [buildSampleA(), ...buildCaseDemoDatasets(DEMO_TODAY), buildSampleD()];
+}
+
+/** 舊的小樣本（不放進總表）；保留讓單元檢查或日後需要時使用 */
+export function buildLegacySamples(): ProjectScheduleDataset[] {
+  return [buildSampleB(), buildSampleC()];
 }

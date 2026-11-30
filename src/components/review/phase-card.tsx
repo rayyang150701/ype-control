@@ -154,6 +154,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
       </div>
 
       <div className="mt-1">{headline}</div>
+      {row.addedAfterBaseline && <div className="text-xs font-semibold text-slate-500">開案版本之後新增的階段，不計延誤</div>}
       <div className="text-xs text-slate-500">
         {base === 'lastReview' && row.delayDays !== null && <span className="mr-2">累計 vs 開案版本：<DelayBadge days={row.delayDays} size="sm" /></span>}
         原定完成 {fmtDate(row.baseline?.finish)} → {row.done ? '實際' : '預估'} {fmtDate(row.current.finish)}

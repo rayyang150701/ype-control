@@ -23,7 +23,10 @@ export function ModeBanner({ mode, notice }: { mode: ReviewDataMode; notice?: st
   return (
     <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 print:hidden">
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{notice || '展示模式：去識別化樣本資料，修改不會寫入資料庫。'}</span>
+      <span>
+        <b className="mr-1 rounded bg-amber-200 px-1.5 py-0.5 text-xs">展示假資料</b>
+        {notice || '展示模式：以下都是假資料，修改不會寫入資料庫。'}
+      </span>
     </div>
   );
 }

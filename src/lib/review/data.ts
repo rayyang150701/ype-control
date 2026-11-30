@@ -46,9 +46,9 @@ export function supabaseConfigured(): boolean {
   return !!process.env.NEXT_PUBLIC_SUPABASE_URL && !!(process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
-const DEMO_NOTICE_NO_DB = '目前沒有設定資料庫連線，以下為去識別化樣本資料（展示模式，修改只存在這個瀏覽器分頁）。';
-const DEMO_NOTICE_NO_TABLE = '排程資料表尚未建立（請套用 supabase/migrations/create_sched_review_tables.sql），以下為去識別化樣本資料（展示模式）。';
-const DEMO_NOTICE_FORCED = '展示模式：以下為去識別化樣本資料，修改只存在這個瀏覽器分頁，不會寫入資料庫。';
+const DEMO_NOTICE_NO_DB = '目前沒有設定資料庫連線。以下全部是展示用的假資料（專案、日期、延誤原因、對策都是假的），修改只存在這個瀏覽器分頁。';
+const DEMO_NOTICE_NO_TABLE = '排程資料表尚未建立（請套用 supabase/migrations/create_sched_review_tables.sql）。以下全部是展示用的假資料，不會寫入資料庫。';
+const DEMO_NOTICE_FORCED = '展示模式（假資料）：以下專案、日期、延誤原因、對策都是測試用的假資料，修改只存在這個瀏覽器分頁，不會寫入資料庫。';
 
 // ── 資料列 → 型別 ─────────────────────────────────────────
 
