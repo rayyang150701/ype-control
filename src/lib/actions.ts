@@ -4191,3 +4191,40 @@ export async function setWbsItemCompleted(
         return { success: false, message: err?.message || '標記失敗' };
     }
 }
+
+// --- 專案檢討會（src/lib/review）使用：只新增、不改既有函式 ---
+
+/**
+ * 取得單一專案的基本資料與「負責 PM」（與 getAllProjectsForInternal 相同的判斷方式），
+ * 供檢討會 server action 在伺服器端檢查「是否為本專案負責人」。找不到專案回傳 null。
+ */
+export async function getProjectInfoForReview(projectId: string): Promise<{
+    id: string;
+    name: string;
+    caseNumber: string;
+    responsiblePm: string;
+    clientName: string;
+} | null> {
+    if (!projectId) return null;
+    const supabase = getSupabaseClient();
+    const { data: doc, error } = await supabase
+        .from('projects')
+        .select('id, name, case_number, on_hold_notes, tpm_office_contact, egiga_contact')
+        .eq('id', projectId)
+        .maybeSingle();
+    if (error || !doc) return null;
+    const meta = parseProjectMeta(doc.on_hold_notes);
+    const { responsiblePm } = separatePmAndTpm(
+        meta.responsiblePm,
+        meta.tpmOfficeContact,
+        doc.tpm_office_contact,
+        doc.egiga_contact
+    );
+    return {
+        id: doc.id,
+        name: doc.name || '',
+        caseNumber: doc.case_number || '',
+        responsiblePm,
+        clientName: meta.clientName?.trim() || '',
+    };
+}
