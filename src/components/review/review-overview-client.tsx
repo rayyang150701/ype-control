@@ -33,7 +33,7 @@ export function ReviewOverviewClient(props: Props) {
 
 /**
  * 「＋新增專案」：和「專案待辦」頁共用同一個新增專案對話框（NewPocProjectDialog → createPocProject，寫同一張 projects 表），
- * 顯示條件也和專案待辦頁一樣（isAdmin＝管理者或億威 PM）。從這裡開啟時類別預設「已開案」。
+ * 顯示條件也和專案待辦頁一樣（isAdmin＝admin 或 management 角色）。從這裡開啟時類別預設「已開案」。
  * 展示模式不寫資料庫：按鈕停用並提示。
  */
 function NewProjectButton({ mode }: { mode: ReviewDataMode }) {
