@@ -554,6 +554,7 @@ export function ActionItemDialog({
           tpmOfficeContact: owner || undefined,
           evaluationDate: newProjectEvaluationDate || new Date().toISOString().slice(0, 10),
           kickoffDate: newProjectCategory === '已開案' ? (newProjectEvaluationDate || new Date().toISOString().slice(0, 10)) : undefined,
+          source: '新增待辦時建立',
         });
 
         if (!pocRes.success || !pocRes.data) {

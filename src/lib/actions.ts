@@ -9,7 +9,8 @@ import { subDays, startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
 import { DEFAULT_WBS_TEMPLATE } from '@/lib/phase-constants';
-import { clearSessionCookie, setSessionCookie } from '@/lib/session';
+import { clearSessionCookie, getSessionEmail, setSessionCookie } from '@/lib/session';
+import { serverRoleFromDb } from '@/lib/review/permissions';
 
 export async function getAuditLogsAction(params?: any) {
     return await getAuditLogs(params);
@@ -2643,6 +2644,29 @@ export const getAllProjectsForInternal = async (): Promise<FullProject[]> => {
     });
 };
 
+/** 新增專案時記在修改紀錄的「來源頁」 */
+export type ProjectCreateSource = '專案待辦' | '專案檢討會' | '專案行程' | '新增待辦時建立';
+
+/**
+ * 新增專案的伺服器端權限（2026-11-30 Ray 決定）：
+ * 以登入時伺服器簽發的 httpOnly 簽章 cookie 取得登入者（src/lib/session.ts），不採信前端傳來的身分；
+ * 角色以 users 表為準（serverRoleFromDb）：只有 admin（含 super_admin）與 management 角色可以新增。
+ */
+async function authorizeProjectCreate(): Promise<
+    { ok: true; operator: AuditOperator } | { ok: false; message: string; needLogin?: boolean }
+> {
+    const email = getSessionEmail();
+    if (!email) return { ok: false, needLogin: true, message: '為了確認身分，請重新登入一次後再新增專案' };
+    const user = await syncCurrentUser(email);
+    if (!user) return { ok: false, needLogin: true, message: '找不到此帳號，請重新登入' };
+    const role = serverRoleFromDb({ role: user.role, department: user.department });
+    if (role !== 'admin' && role !== 'management') {
+        return { ok: false, message: '沒有新增專案的權限（只有管理者與 PM 可以新增專案）' };
+    }
+    setSessionCookie(email); // 通過驗證 → 延長登入憑證有效期
+    return { ok: true, operator: { name: user.displayName || email, email, role, department: user.department } };
+}
+
 export async function createInternalProject(data: {
     name: string;
     caseNumber?: string;
@@ -2657,7 +2681,11 @@ export async function createInternalProject(data: {
     expectedCompletionDate?: string | null;
     evaluationDate?: string | null;
     kickoffDate?: string | null;
+    /** 從哪一頁新增（只用來寫修改紀錄） */
+    source?: ProjectCreateSource;
 }) {
+    const auth = await authorizeProjectCreate();
+    if (!auth.ok) return { success: false as const, message: auth.message, needLogin: auth.needLogin };
     const supabase = getSupabaseClient();
     try {
         const category = data.category || '評估案';
@@ -2714,6 +2742,18 @@ export async function createInternalProject(data: {
         }).select('id, name, case_number, status, tpm_office_contact, yieh_phui_project_manager, project_purpose, created_at, on_hold_notes').single();
 
         if (error) throw error;
+
+        await recordAuditLog({
+            operator: auth.operator,
+            actionType: 'PROJECT_CREATE',
+            actionLabel: '新增專案',
+            projectId: newProject.id,
+            projectName: caseNum ? `[${caseNum}] ${newProject.name}` : newProject.name,
+            targetId: newProject.id,
+            targetName: newProject.name,
+            summary: `新增${category}「${newProject.name}」（案號 ${caseNum || '—'}，來源：${data.source || '專案待辦'}）`,
+            metadata: { caseNumber: caseNum, category, sourceType, clientName, responsiblePm, sourcePage: data.source || '專案待辦' },
+        });
 
         // 若在專案中指派了未在成員名冊中的人名，自動建置為待編輯人員
         if (responsiblePm) await ensureUserDraftIfNeeded(responsiblePm, '億威電子');

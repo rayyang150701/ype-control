@@ -1613,6 +1613,7 @@ export function TripFormDialog({
       clients={clients}
       defaultName={createProjectDefaultName}
       defaultClientName={formData.customerName || '燁輝'}
+      source="專案行程"
       onSuccess={handleProjectCreatedSuccess}
     />
   </>

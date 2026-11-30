@@ -70,6 +70,7 @@ function NewProjectButton({ mode }: { mode: ReviewDataMode }) {
         onOpenChange={setOpen}
         users={users}
         defaultCategory="已開案"
+        source="專案檢討會"
         onSuccess={(proj) => {
           router.refresh(); // 總表重新讀取，出現新專案
           if (proj?.id && proj.projectCategory === '已開案') {
