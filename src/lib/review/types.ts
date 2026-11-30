@@ -171,6 +171,8 @@ export interface ReviewProjectInfo {
   caseNumber: string;
   responsiblePm: string;
   clientName: string;
+  /** 負責 PM 是否對得上系統帳號（false＝對不上，該負責人無法在檢討會編輯；undefined＝未檢查） */
+  responsiblePmIsAccount?: boolean;
 }
 
 /** 一個專案在檢討會需要的全部原始資料；畫面上的數字都由 calc.ts 從它算出來 */
@@ -187,14 +189,6 @@ export interface ProjectScheduleDataset {
 // ─────────────────────────────────────────────
 // 3. Server action 輸入／輸出
 // ─────────────────────────────────────────────
-
-/**
- * 呼叫者身分。⚠ 目前系統的登入狀態只存在瀏覽器，伺服器只能拿到前端宣稱的 email，
- * 再到 users 表查角色與姓名。詳見 src/lib/review/actions.ts 開頭說明。
- */
-export interface ReviewActor {
-  email: string;
-}
 
 export interface TaskProgressInput {
   actualStart: DateStr | null;
@@ -220,7 +214,7 @@ export interface CorrectiveActionInput {
 
 export type ReviewActionResult<T = ProjectScheduleDataset> =
   | { success: true; data: T; message?: string }
-  | { success: false; message: string };
+  | { success: false; message: string; /** true＝伺服器端找不到有效的登入憑證，需重新登入 */ needLogin?: boolean };
 
 /** 資料來源：live＝Supabase；demo＝去識別化樣本（資料表尚未建立或 ?demo=1） */
 export type ReviewDataMode = 'live' | 'demo';

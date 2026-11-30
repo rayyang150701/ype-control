@@ -113,10 +113,10 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
                 busy={busy}
                 reasons={ds.delayReasons.filter((x) => x.taskId === r.task.id)}
                 onSave={(input) =>
-                  run((a) => updateTaskProgressAction(a, pid, r.task.id, input), (cur) => demoUpdateProgress(cur, r.task.id, input))
+                  run(() => updateTaskProgressAction(pid, r.task.id, input), (cur) => demoUpdateProgress(cur, r.task.id, input))
                 }
-                onSaveFa={(id, input) => run((a) => saveDelayReasonAction(a, pid, id, input), (cur) => demoSaveFa(cur, id, input))}
-                onDeleteFa={(id) => run((a) => deleteDelayReasonAction(a, pid, id), (cur) => demoDeleteFa(cur, id))}
+                onSaveFa={(id, input) => run(() => saveDelayReasonAction(pid, id, input), (cur) => demoSaveFa(cur, id, input))}
+                onDeleteFa={(id) => run(() => deleteDelayReasonAction(pid, id), (cur) => demoDeleteFa(cur, id))}
               />
             ))}
           </div>

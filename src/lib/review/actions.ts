@@ -3,21 +3,14 @@
 /**
  * 專案檢討會／實際進度的寫入（Server Actions）。
  *
- * ── 伺服器端權限檢查怎麼做 ───────────────────────────────────
+ * ── 伺服器端權限檢查 ───────────────────────────────────────
  * 每個寫入函式第一步都呼叫 authorizeEdit()：
- *   1. 用前端傳來的 actor.email，沿用既有 syncCurrentUser() 到 users 表查角色、姓名、部門。
- *      （角色由資料庫決定，前端無法自己宣稱是 admin。）
- *   2. admin → 全部可改；monitor／guest → 拒絕；
- *      其他角色 → 讀 projects 的負責 PM（getProjectInfoForReview，與總表同一套判斷），
- *      名字要對得上這個人（顯示名稱或 email 帳號名）才可改。
- *
- * ── 限制（重要）────────────────────────────────────────────
- * 本系統登入後只把使用者資料存在瀏覽器 localStorage，沒有 session cookie／token，
- * 伺服器端無法驗證「發出請求的人真的是這個 email」。
- * 因此上面的檢查能擋住：畫面藏按鈕被繞過、角色不符、非負責人誤改；
- * 但擋不住「有心人直接呼叫 server action 並冒用別人的 email」。
- * 要補上需改登入流程（例如登入時發 Supabase session 並存 httpOnly cookie，
- * 伺服器以 supabase.auth.getUser(token) 驗證），屬既有登入機制的變更，本次未做。
+ *   1. 從登入時伺服器簽發的 httpOnly cookie 取得登入者 email（src/lib/session.ts）。
+ *      cookie 有 HMAC 簽章，瀏覽器的程式讀不到也改不了，無法冒用別人的 email。
+ *      沒有 cookie（例如更新前就已登入、或超過 30 天沒使用）→ 請使用者重新登入一次。
+ *   2. 用 email 沿用既有 syncCurrentUser() 到 users 表查角色、姓名（角色以資料庫為準）。
+ *   3. admin → 全部可改；monitor／guest → 拒絕；
+ *      其他角色 → 要是專案的負責 PM（getProjectInfoForReview），名字對得上顯示名稱或 email 帳號名。
  * ───────────────────────────────────────────────────────────────
  */
 
@@ -26,6 +19,7 @@ import { randomUUID } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createActionItem, getProjectInfoForReview, syncCurrentUser } from '@/lib/actions';
 import { recordAuditLog } from '@/lib/audit';
+import { getSessionEmail, setSessionCookie } from '@/lib/session';
 import type { AuditOperator } from '@/types';
 import { buildReviewSnapshot } from './calc';
 import { loadDatasetFromDb, isMissingTableError, supabaseConfigured } from './data';
@@ -36,7 +30,6 @@ import type {
   CorrectiveActionStatus,
   ProjectScheduleDataset,
   ReviewActionResult,
-  ReviewActor,
   ScheduleImportKind,
   SchedTask,
 } from './types';
@@ -47,12 +40,17 @@ import {
   parseScheduleImport,
 } from './validate';
 
-type Authorized = { ok: true; operator: AuditOperator; projectName: string } | { ok: false; message: string };
+type Authorized =
+  | { ok: true; operator: AuditOperator; projectName: string }
+  | { ok: false; message: string; needLogin?: boolean };
 
-async function authorizeEdit(actor: ReviewActor | null | undefined, projectId: string): Promise<Authorized> {
+async function authorizeEdit(projectId: string): Promise<Authorized> {
   if (!supabaseConfigured()) return { ok: false, message: '尚未設定資料庫連線（展示模式不會寫入資料庫）' };
-  const email = actor?.email?.trim().toLowerCase();
-  if (!email) return { ok: false, message: '請先登入再修改' };
+  // 身分以伺服器簽發的 httpOnly cookie 為準（src/lib/session.ts），不採信前端傳來的資料
+  const email = getSessionEmail();
+  if (!email) {
+    return { ok: false, needLogin: true, message: '為了確認身分，請重新登入一次後再修改' };
+  }
   const user = await syncCurrentUser(email);
   if (!user) return { ok: false, message: '找不到此帳號，無法確認權限' };
   const role = serverRoleFromDb({ role: user.role, department: user.department });
@@ -66,6 +64,7 @@ async function authorizeEdit(actor: ReviewActor | null | undefined, projectId: s
         : `只有本專案負責人（${project.responsiblePm || '未設定'}）或管理者可以修改`;
     return { ok: false, message: why };
   }
+  setSessionCookie(email); // 通過驗證 → 延長登入憑證有效期
   return {
     ok: true,
     operator: { name: user.displayName || email, email, role },
@@ -132,13 +131,12 @@ function taskRow(projectId: string, t: SchedTask, by: string | null, nowIso: str
  * - current：更新目前排程（合併規則見 src/lib/review/import.ts），並留一份版本紀錄。
  */
 export async function importScheduleAction(
-  actor: ReviewActor,
   projectId: string,
   kind: ScheduleImportKind,
   jsonText: string,
 ): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   if (kind !== 'baseline' && kind !== 'current') return { success: false, message: '匯入類型錯誤' };
   if (typeof jsonText !== 'string' || jsonText.length > 5_000_000) return { success: false, message: '檔案太大或格式錯誤' };
   const parsed = parseScheduleImport(jsonText);
@@ -229,13 +227,12 @@ export async function importScheduleAction(
 // ── 實際進度 ─────────────────────────────────────────────
 
 export async function updateTaskProgressAction(
-  actor: ReviewActor,
   projectId: string,
   taskId: string,
   input: unknown,
 ): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   const parsed = parseProgressInput(input);
   if (!parsed.ok) return { success: false, message: parsed.errors.join('；') };
   const v = parsed.value;
@@ -272,13 +269,12 @@ async function assertTaskInProject(projectId: string, taskId: string): Promise<b
 }
 
 export async function saveDelayReasonAction(
-  actor: ReviewActor,
   projectId: string,
   reasonId: string | null,
   input: unknown,
 ): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   const parsed = parseDelayReasonInput(input);
   if (!parsed.ok) return { success: false, message: parsed.errors.join('；') };
   const v = parsed.value;
@@ -308,9 +304,9 @@ export async function saveDelayReasonAction(
   }
 }
 
-export async function deleteDelayReasonAction(actor: ReviewActor, projectId: string, reasonId: string): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+export async function deleteDelayReasonAction(projectId: string, reasonId: string): Promise<ReviewActionResult> {
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   try {
     const supabase = createClient();
     const { data, error } = await supabase
@@ -331,13 +327,12 @@ export async function deleteDelayReasonAction(actor: ReviewActor, projectId: str
 // ── C/A 對策 ─────────────────────────────────────────────
 
 export async function saveCorrectiveActionAction(
-  actor: ReviewActor,
   projectId: string,
   caId: string | null,
   input: unknown,
 ): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   const parsed = parseCorrectiveActionInput(input);
   if (!parsed.ok) return { success: false, message: parsed.errors.join('；') };
   const v = parsed.value;
@@ -374,9 +369,9 @@ export async function saveCorrectiveActionAction(
   }
 }
 
-export async function deleteCorrectiveActionAction(actor: ReviewActor, projectId: string, caId: string): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+export async function deleteCorrectiveActionAction(projectId: string, caId: string): Promise<ReviewActionResult> {
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   try {
     const supabase = createClient();
     const { data, error } = await supabase
@@ -412,12 +407,11 @@ const CA_TO_ACTION_STATUS: Record<CorrectiveActionStatus, string> = {
 
 /** C/A 轉成 ype-control 待辦（沿用既有 createActionItem），並記下連結 */
 export async function convertCorrectiveActionToActionItemAction(
-  actor: ReviewActor,
   projectId: string,
   caId: string,
 ): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   try {
     const supabase = createClient();
     const { data: ca, error } = await supabase
@@ -459,9 +453,9 @@ export async function convertCorrectiveActionToActionItemAction(
 // ── 存成本次檢討 ───────────────────────────────────────────
 
 /** 以資料庫最新資料在伺服器端重算後存快照（不採信前端數字）；存檔後不可修改 */
-export async function saveReviewSnapshotAction(actor: ReviewActor, projectId: string, note: string): Promise<ReviewActionResult> {
-  const auth = await authorizeEdit(actor, projectId);
-  if (!auth.ok) return { success: false, message: auth.message };
+export async function saveReviewSnapshotAction(projectId: string, note: string): Promise<ReviewActionResult> {
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   try {
     const ds: ProjectScheduleDataset | null = await loadDatasetFromDb(projectId);
     if (!ds) return { success: false, message: '找不到這個專案' };

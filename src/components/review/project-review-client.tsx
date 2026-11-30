@@ -164,11 +164,11 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
                   canEdit={canEdit}
                   busy={busy}
                   onSaveCa={(caId, input) =>
-                    run((a) => saveCorrectiveActionAction(a, pid, caId, input), (cur) => demoSaveCa(cur, caId, input))
+                    run(() => saveCorrectiveActionAction(pid, caId, input), (cur) => demoSaveCa(cur, caId, input))
                   }
-                  onDeleteCa={(c) => run((a) => deleteCorrectiveActionAction(a, pid, c.id), (cur) => demoDeleteCa(cur, c.id))}
+                  onDeleteCa={(c) => run(() => deleteCorrectiveActionAction(pid, c.id), (cur) => demoDeleteCa(cur, c.id))}
                   onConvertCa={(c) =>
-                    run((a) => convertCorrectiveActionToActionItemAction(a, pid, c.id), (cur) => demoConvertCa(cur, c.id))
+                    run(() => convertCorrectiveActionToActionItemAction(pid, c.id), (cur) => demoConvertCa(cur, c.id))
                   }
                 />
               ))}
@@ -194,7 +194,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         onOpenChange={setImportOpen}
         hasBaseline={!!ds.baseline}
         busy={busy}
-        onImport={(kind, text) => run((a) => importScheduleAction(a, pid, kind, text), (cur) => demoImport(cur, kind, text))}
+        onImport={(kind, text) => run(() => importScheduleAction(pid, kind, text), (cur) => demoImport(cur, kind, text))}
       />
       <SaveReviewDialog
         open={saveOpen}
@@ -202,7 +202,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         today={today}
         summary={summary}
         busy={busy}
-        onSave={(note) => run((a) => saveReviewSnapshotAction(a, pid, note), (cur) => demoSaveReview(cur, today, note))}
+        onSave={(note) => run(() => saveReviewSnapshotAction(pid, note), (cur) => demoSaveReview(cur, today, note))}
       />
     </div>
   );

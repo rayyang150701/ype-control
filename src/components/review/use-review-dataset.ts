@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdmin } from '@/components/admin-context';
 import { useToast } from '@/hooks/use-toast';
 import { canEditReviewProject, type ReviewRole } from '@/lib/review/permissions';
-import type { ProjectScheduleDataset, ReviewActionResult, ReviewActor, ReviewDataMode } from '@/lib/review/types';
+import type { ProjectScheduleDataset, ReviewActionResult, ReviewDataMode } from '@/lib/review/types';
 
 const demoKey = (projectId: string) => `ype-review-demo:${projectId}`;
 
@@ -28,11 +28,11 @@ export function clearDemoOverrides() {
 
 /**
  * 單一專案的資料狀態＋修改。
- * live：呼叫 server action（伺服器端會再檢查權限），成功後用伺服器回傳的最新資料。
+ * live：呼叫 server action（伺服器以登入 cookie 確認身分並檢查權限），成功後用伺服器回傳的最新資料。
  * demo：套用 demo-mutations（同一套檢查），存在 sessionStorage。
  */
 export function useReviewDataset(initial: ProjectScheduleDataset, mode: ReviewDataMode) {
-  const { currentUser, role, isLoaded } = useAdmin();
+  const { currentUser, role, isLoaded, setIsLoginDialogOpen } = useAdmin();
   const { toast } = useToast();
   const [ds, setDs] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -73,18 +73,19 @@ export function useReviewDataset(initial: ProjectScheduleDataset, mode: ReviewDa
 
   const run = useCallback(
     async (
-      live: (actor: ReviewActor) => Promise<ReviewActionResult>,
+      live: () => Promise<ReviewActionResult>,
       demo: (current: ProjectScheduleDataset) => ReviewActionResult,
     ): Promise<boolean> => {
       setBusy(true);
       try {
-        const res = mode === 'demo' ? demo(dsRef.current) : await live({ email: currentUser?.email || '' });
+        const res = mode === 'demo' ? demo(dsRef.current) : await live();
         if (res.success) {
           commit(res.data);
           toast({ title: res.message || '已儲存' });
           return true;
         }
         toast({ variant: 'destructive', title: '無法儲存', description: res.message });
+        if (res.needLogin) setIsLoginDialogOpen(true); // 伺服器端沒有有效登入憑證 → 請重新登入
         return false;
       } catch (e: any) {
         toast({ variant: 'destructive', title: '發生錯誤', description: e?.message || String(e) });
@@ -93,7 +94,7 @@ export function useReviewDataset(initial: ProjectScheduleDataset, mode: ReviewDa
         setBusy(false);
       }
     },
-    [mode, currentUser?.email, commit, toast],
+    [mode, commit, toast, setIsLoginDialogOpen],
   );
 
   return { ds, busy, canEdit, run, mode };

@@ -9,6 +9,7 @@ import { subDays, startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
 import { DEFAULT_WBS_TEMPLATE } from '@/lib/phase-constants';
+import { clearSessionCookie, setSessionCookie } from '@/lib/session';
 
 export async function getAuditLogsAction(params?: any) {
     return await getAuditLogs(params);
@@ -122,6 +123,7 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
         (cleanAccount.toLowerCase() === 'admin' || cleanAccount.toLowerCase() === 'admin@emmt.com.tw') &&
         password === fallbackPassword
     ) {
+        setSessionCookie('admin@emmt.com.tw'); // 伺服器端登入憑證（見 src/lib/session.ts）
         return {
             success: true,
             user: {
@@ -202,6 +204,7 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
         const company = dbUser?.client_name || authResult.user.user_metadata?.company || '燁輝';
         const department = dbUser?.department || authResult.user.user_metadata?.department || '';
 
+        setSessionCookie(targetEmail); // 伺服器端登入憑證（見 src/lib/session.ts）
         return {
             success: true,
             user: {
@@ -4227,4 +4230,9 @@ export async function getProjectInfoForReview(projectId: string): Promise<{
         responsiblePm,
         clientName: meta.clientName?.trim() || '',
     };
+}
+
+/** 登出時清除伺服器端登入憑證（httpOnly cookie） */
+export async function logoutSession(): Promise<void> {
+    clearSessionCookie();
 }
