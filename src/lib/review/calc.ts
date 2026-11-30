@@ -1,0 +1,365 @@
+/**
+ * 檢討會／實際進度的計算（純函式；不讀資料庫，今天日期由參數傳入）。
+ *
+ * 規則（規格 4.5、4.6）
+ * - 任務「目前完成日」：已完成 → 實際完成；未完成有預計 → 預計完成；
+ *   否則用目前排程完成日，若已過今天仍未完成 → 視為今天（並提示負責人更新）。
+ * - 摘要任務：開始＝子任務最早、完成＝子任務最晚（第一版不經排程引擎）。
+ * - 延遲天數＝目前完成日 − 開案版本完成日（日曆天）；比原定早＝負數（顯示「提前」）。
+ * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
+ * - 階段＝第一層任務（outlineLevel 1）。
+ * - F/A 依所屬階段彙總；同一原因（分類＋說明相同）跨多個任務只列一次，天數取最大值。
+ */
+
+import type {
+  CorrectiveAction,
+  DateStr,
+  DelayReason,
+  ProjectScheduleDataset,
+  ReviewRecord,
+  ReviewSnapshot,
+  ReviewSnapshotPhase,
+  SchedTask,
+} from './types';
+import { diffDays, maxDate, minDate } from './dates';
+
+export type CompareBase = 'baseline' | 'lastReview';
+
+export interface DateRange {
+  start: DateStr | null;
+  finish: DateStr | null;
+}
+
+export interface TaskRow {
+  task: SchedTask;
+  depth: number;
+  /** 所屬第一層階段任務的 id（階段本身＝自己） */
+  phaseId: string | null;
+  isLeaf: boolean;
+  baseline: DateRange | null;
+  current: DateRange;
+  done: boolean;
+  /** 未完成、已過目前排程完成日、沒填預計完成 → 需要負責人更新 */
+  needsUpdate: boolean;
+  /** current.finish − baseline.finish；沒有開案版本日期時為 null */
+  delayDays: number | null;
+  addedAfterBaseline: boolean;
+}
+
+export interface PhaseFa {
+  key: string;
+  ids: string[];
+  category: string;
+  description: string;
+  days: number;
+  taskNames: string[];
+  reasons: DelayReason[];
+}
+
+export interface PhaseChange {
+  prevDelayDays: number | null;
+  /** 這次 − 上次；任一邊沒有數字時為 null */
+  delta: number | null;
+  newFa: PhaseFa[];
+  removedFa: { id: string; description: string; days: number }[];
+  newCa: CorrectiveAction[];
+  completedCa: CorrectiveAction[];
+}
+
+export interface PhaseView {
+  row: TaskRow;
+  fa: PhaseFa[];
+  faTotal: number;
+  /**
+   * 延遲天數（只算晚的部分）− F/A 合計。
+   * > 0：尚有 N 天未說明原因；< 0：F/A 合計比延遲天數多；null：沒有開案版本日期。
+   */
+  unexplainedDays: number | null;
+  ca: CorrectiveAction[];
+  change: PhaseChange | null;
+}
+
+export interface ProjectSummary {
+  hasBaseline: boolean;
+  hasSchedule: boolean;
+  progress: number;
+  baselineFinish: DateStr | null;
+  forecastFinish: DateStr | null;
+  delayDays: number | null;
+  mainReason: { category: string; description: string; days: number } | null;
+  maxDelayTask: { name: string; delayDays: number } | null;
+  needsUpdateCount: number;
+  openCaCount: number;
+  lastReviewDate: DateStr | null;
+  /** 與上次檢討比，預估完工移動幾天 */
+  forecastMovedDays: number | null;
+}
+
+export interface ProjectReviewView {
+  rows: TaskRow[];
+  phases: PhaseView[];
+  summary: ProjectSummary;
+  lastReview: ReviewRecord | null;
+}
+
+// ─────────────────────────────────────────────
+
+function isTaskDone(t: SchedTask): boolean {
+  return !!t.actualFinish || t.percent >= 100;
+}
+
+function leafCurrent(t: SchedTask, today: DateStr): { range: DateRange; done: boolean; needsUpdate: boolean } {
+  const done = isTaskDone(t);
+  const start = t.actualStart ?? t.start;
+  if (done) {
+    return { range: { start, finish: t.actualFinish ?? t.forecastFinish ?? t.finish }, done, needsUpdate: false };
+  }
+  if (t.forecastFinish) {
+    return { range: { start, finish: t.forecastFinish }, done, needsUpdate: false };
+  }
+  if (t.finish && t.finish < today) {
+    return { range: { start, finish: today }, done, needsUpdate: true };
+  }
+  return { range: { start, finish: t.finish }, done, needsUpdate: false };
+}
+
+/** 任務依 sort 排序後建立樹狀列（深度優先，與 MS Project 列順序相同） */
+export function buildTaskRows(ds: ProjectScheduleDataset, today: DateStr): TaskRow[] {
+  const tasks = ds.tasks.filter((t) => t.outlineLevel >= 1).slice().sort((a, b) => a.sort - b.sort);
+  const byUid = new Map(tasks.map((t) => [t.uid, t]));
+  const children = new Map<string, SchedTask[]>();
+  for (const t of tasks) {
+    const p = t.parentUid && byUid.has(t.parentUid) ? t.parentUid : '__root__';
+    if (!children.has(p)) children.set(p, []);
+    children.get(p)!.push(t);
+  }
+
+  const baseMap = new Map<string, DateRange>();
+  for (const bt of ds.baseline?.snapshot.tasks ?? []) baseMap.set(bt.id, { start: bt.start, finish: bt.finish });
+
+  const rows: TaskRow[] = [];
+
+  type Agg = { current: DateRange; baseline: DateRange | null; done: boolean };
+  const visit = (t: SchedTask, phaseId: string | null): Agg => {
+    const kids = children.get(t.uid) ?? [];
+    const myPhase = t.outlineLevel === 1 ? t.id : phaseId;
+    const row: TaskRow = {
+      task: t,
+      depth: t.outlineLevel,
+      phaseId: myPhase,
+      isLeaf: kids.length === 0,
+      baseline: baseMap.get(t.uid) ?? null,
+      current: { start: null, finish: null },
+      done: false,
+      needsUpdate: false,
+      delayDays: null,
+      addedAfterBaseline: !!ds.baseline && !baseMap.has(t.uid),
+    };
+    rows.push(row);
+
+    if (kids.length === 0) {
+      const c = leafCurrent(t, today);
+      row.current = c.range;
+      row.done = c.done;
+      row.needsUpdate = c.needsUpdate;
+    } else {
+      const aggs = kids.map((k) => visit(k, myPhase));
+      row.current = {
+        start: minDate(...aggs.map((a) => a.current.start)),
+        finish: maxDate(...aggs.map((a) => a.current.finish)),
+      };
+      row.done = aggs.every((a) => a.done);
+      // 摘要的開案版本日期：快照裡有就用快照（MS Project 會存摘要列），沒有就用子任務彙總
+      if (!row.baseline || !row.baseline.finish) {
+        const bs = aggs.map((a) => a.baseline).filter((b): b is DateRange => !!b);
+        if (bs.length) {
+          row.baseline = { start: minDate(...bs.map((b) => b.start)), finish: maxDate(...bs.map((b) => b.finish)) };
+        }
+      }
+    }
+
+    if (row.baseline?.finish && row.current.finish) {
+      row.delayDays = diffDays(row.baseline.finish, row.current.finish);
+    }
+    return { current: row.current, baseline: row.baseline, done: row.done };
+  };
+
+  for (const t of children.get('__root__') ?? []) visit(t, null);
+  return rows;
+}
+
+function faKey(r: Pick<DelayReason, 'category' | 'description'>): string {
+  return `${r.category}｜${r.description.trim().replace(/\s+/g, ' ')}`;
+}
+
+function groupFa(reasons: DelayReason[], taskName: (id: string) => string): PhaseFa[] {
+  const map = new Map<string, PhaseFa>();
+  for (const r of reasons) {
+    const key = faKey(r);
+    const g = map.get(key);
+    const tn = taskName(r.taskId);
+    if (!g) {
+      map.set(key, {
+        key,
+        ids: [r.id],
+        category: r.category,
+        description: r.description.trim(),
+        days: r.days,
+        taskNames: tn ? [tn] : [],
+        reasons: [r],
+      });
+    } else {
+      g.ids.push(r.id);
+      g.reasons.push(r);
+      g.days = Math.max(g.days, r.days);
+      if (tn && !g.taskNames.includes(tn)) g.taskNames.push(tn);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.days - a.days);
+}
+
+function prevPhase(snapshot: ReviewSnapshot | undefined, uid: string): ReviewSnapshotPhase | undefined {
+  return snapshot?.phases.find((p) => p.uid === uid);
+}
+
+export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr): ProjectReviewView {
+  const rows = buildTaskRows(ds, today);
+  const rowById = new Map(rows.map((r) => [r.task.id, r]));
+  const taskName = (id: string) => rowById.get(id)?.task.name ?? '';
+  const lastReview = ds.reviews[0] ?? null;
+  const prev = lastReview?.snapshot;
+
+  const phases: PhaseView[] = rows
+    .filter((r) => r.depth === 1)
+    .map((row) => {
+      const inPhase = (taskId: string) => rowById.get(taskId)?.phaseId === row.task.id;
+      const fa = groupFa(ds.delayReasons.filter((r) => inPhase(r.taskId)), taskName);
+      const faTotal = fa.reduce((s, g) => s + g.days, 0);
+      const ca = ds.correctiveActions
+        .filter((c) => c.phaseTaskId === row.task.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      const unexplainedDays = row.delayDays === null ? null : Math.max(row.delayDays, 0) - faTotal;
+
+      let change: PhaseChange | null = null;
+      if (prev) {
+        const p = prevPhase(prev, row.task.uid);
+        const prevFaIds = new Set((p?.fa ?? []).map((f) => f.id));
+        const curFaIds = new Set(fa.flatMap((g) => g.ids));
+        const prevCa = new Map((p?.ca ?? []).map((c) => [c.id, c]));
+        change = {
+          prevDelayDays: p?.delayDays ?? null,
+          delta: p?.delayDays != null && row.delayDays != null ? row.delayDays - p.delayDays : null,
+          newFa: fa.filter((g) => g.ids.some((id) => !prevFaIds.has(id))),
+          removedFa: (p?.fa ?? [])
+            .filter((f) => !curFaIds.has(f.id))
+            .map((f) => ({ id: f.id, description: f.description, days: f.days })),
+          newCa: ca.filter((c) => !prevCa.has(c.id)),
+          completedCa: ca.filter((c) => c.status === 'done' && prevCa.has(c.id) && prevCa.get(c.id)!.status !== 'done'),
+        };
+      }
+      return { row, fa, faTotal, unexplainedDays, ca, change };
+    });
+
+  // 專案彙總
+  const leaves = rows.filter((r) => r.isLeaf);
+  const totalDur = leaves.reduce((s, r) => s + Math.max(r.task.durationDays, 0), 0);
+  const progress = leaves.length
+    ? Math.floor(
+        totalDur > 0
+          ? leaves.reduce((s, r) => s + Math.max(r.task.durationDays, 0) * (r.done ? 100 : r.task.percent), 0) / totalDur
+          : leaves.reduce((s, r) => s + (r.done ? 100 : r.task.percent), 0) / leaves.length,
+      )
+    : 0;
+  const top = rows.filter((r) => r.depth === 1);
+  const baselineFinish = maxDate(...top.map((r) => r.baseline?.finish));
+  const forecastFinish = maxDate(...top.map((r) => r.current.finish));
+  const delayDays = baselineFinish && forecastFinish ? diffDays(baselineFinish, forecastFinish) : null;
+
+  const allFa = phases.flatMap((p) => p.fa).sort((a, b) => b.days - a.days);
+  const maxDelayLeaf = leaves
+    .filter((r) => (r.delayDays ?? 0) > 0)
+    .sort((a, b) => (b.delayDays ?? 0) - (a.delayDays ?? 0))[0];
+
+  const summary: ProjectSummary = {
+    hasBaseline: !!ds.baseline,
+    hasSchedule: rows.length > 0,
+    progress,
+    baselineFinish,
+    forecastFinish,
+    delayDays,
+    mainReason: allFa[0] ? { category: allFa[0].category, description: allFa[0].description, days: allFa[0].days } : null,
+    maxDelayTask: maxDelayLeaf ? { name: maxDelayLeaf.task.name, delayDays: maxDelayLeaf.delayDays! } : null,
+    needsUpdateCount: rows.filter((r) => r.needsUpdate).length,
+    openCaCount: ds.correctiveActions.filter((c) => c.status === 'open' || c.status === 'in_progress').length,
+    lastReviewDate: lastReview?.reviewDate ?? null,
+    forecastMovedDays:
+      prev?.project.forecastFinish && forecastFinish ? diffDays(prev.project.forecastFinish, forecastFinish) : null,
+  };
+
+  return { rows, phases, summary, lastReview };
+}
+
+/** 甘特圖灰條（比較基準）的日期 */
+export function compareRangeFor(row: TaskRow, base: CompareBase, lastReview: ReviewRecord | null): DateRange | null {
+  if (base === 'baseline') return row.baseline;
+  const t = lastReview?.snapshot.tasks.find((x) => x.uid === row.task.uid);
+  return t ? { start: t.start, finish: t.finish } : null;
+}
+
+/** 「存成本次檢討」的快照內容（伺服器端會用資料庫最新資料重算一次，不採信前端） */
+export function buildReviewSnapshot(ds: ProjectScheduleDataset, today: DateStr): ReviewSnapshot {
+  const view = computeProjectReview(ds, today);
+  return {
+    schemaVersion: 1,
+    reviewDate: today,
+    baselineVersionId: ds.baseline?.id ?? null,
+    project: {
+      progress: view.summary.progress,
+      baselineFinish: view.summary.baselineFinish,
+      forecastFinish: view.summary.forecastFinish,
+      delayDays: view.summary.delayDays,
+    },
+    phases: view.phases.map((p) => ({
+      uid: p.row.task.uid,
+      name: p.row.task.name,
+      baselineFinish: p.row.baseline?.finish ?? null,
+      currentFinish: p.row.current.finish,
+      delayDays: p.row.delayDays,
+      fa: p.fa.flatMap((g) =>
+        g.reasons.map((r) => ({
+          id: r.id,
+          category: r.category,
+          description: r.description,
+          days: r.days,
+          taskName: taskNameOf(view.rows, r.taskId),
+        })),
+      ),
+      ca: p.ca.map((c) => ({ id: c.id, description: c.description, owner: c.owner, dueDate: c.dueDate, status: c.status })),
+    })),
+    tasks: view.rows.map((r) => ({ uid: r.task.uid, start: r.current.start, finish: r.current.finish, done: r.done })),
+  };
+}
+
+function taskNameOf(rows: TaskRow[], id: string): string {
+  return rows.find((r) => r.task.id === id)?.task.name ?? '';
+}
+
+/** 實際進度畫面「本週該更新」：未完成，且已開始或 7 天內要開始／要完成，或需要更新 */
+export function needsAttentionThisWeek(row: TaskRow, today: DateStr): boolean {
+  if (!row.isLeaf || row.done) return false;
+  if (row.needsUpdate) return true;
+  const soon = (d: DateStr | null) => !!d && diffDays(today, d) <= 7;
+  return !!row.task.actualStart || soon(row.current.start) || soon(row.current.finish);
+}
+
+/** 文字化的延遲天數 */
+export function delayLabel(days: number | null): string {
+  if (days === null) return '—';
+  if (days > 0) return `延誤 +${days} 天`;
+  if (days < 0) return `提前 ${-days} 天`;
+  return '準時';
+}
+
+export function signed(n: number): string {
+  return n > 0 ? `+${n}` : n < 0 ? `${n}` : '±0';
+}

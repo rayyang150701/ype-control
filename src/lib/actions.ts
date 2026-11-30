@@ -9,6 +9,7 @@ import { subDays, startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
 import { DEFAULT_WBS_TEMPLATE } from '@/lib/phase-constants';
+import { clearSessionCookie, setSessionCookie } from '@/lib/session';
 
 export async function getAuditLogsAction(params?: any) {
     return await getAuditLogs(params);
@@ -122,6 +123,7 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
         (cleanAccount.toLowerCase() === 'admin' || cleanAccount.toLowerCase() === 'admin@emmt.com.tw') &&
         password === fallbackPassword
     ) {
+        setSessionCookie('admin@emmt.com.tw'); // 伺服器端登入憑證（見 src/lib/session.ts）
         return {
             success: true,
             user: {
@@ -202,6 +204,7 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
         const company = dbUser?.client_name || authResult.user.user_metadata?.company || '燁輝';
         const department = dbUser?.department || authResult.user.user_metadata?.department || '';
 
+        setSessionCookie(targetEmail); // 伺服器端登入憑證（見 src/lib/session.ts）
         return {
             success: true,
             user: {
@@ -4190,4 +4193,46 @@ export async function setWbsItemCompleted(
         console.error('標記子階段結束失敗:', err);
         return { success: false, message: err?.message || '標記失敗' };
     }
+}
+
+// --- 專案檢討會（src/lib/review）使用：只新增、不改既有函式 ---
+
+/**
+ * 取得單一專案的基本資料與「負責 PM」（與 getAllProjectsForInternal 相同的判斷方式），
+ * 供檢討會 server action 在伺服器端檢查「是否為本專案負責人」。找不到專案回傳 null。
+ */
+export async function getProjectInfoForReview(projectId: string): Promise<{
+    id: string;
+    name: string;
+    caseNumber: string;
+    responsiblePm: string;
+    clientName: string;
+} | null> {
+    if (!projectId) return null;
+    const supabase = getSupabaseClient();
+    const { data: doc, error } = await supabase
+        .from('projects')
+        .select('id, name, case_number, on_hold_notes, tpm_office_contact, egiga_contact')
+        .eq('id', projectId)
+        .maybeSingle();
+    if (error || !doc) return null;
+    const meta = parseProjectMeta(doc.on_hold_notes);
+    const { responsiblePm } = separatePmAndTpm(
+        meta.responsiblePm,
+        meta.tpmOfficeContact,
+        doc.tpm_office_contact,
+        doc.egiga_contact
+    );
+    return {
+        id: doc.id,
+        name: doc.name || '',
+        caseNumber: doc.case_number || '',
+        responsiblePm,
+        clientName: meta.clientName?.trim() || '',
+    };
+}
+
+/** 登出時清除伺服器端登入憑證（httpOnly cookie） */
+export async function logoutSession(): Promise<void> {
+    clearSessionCookie();
 }

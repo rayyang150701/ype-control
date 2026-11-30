@@ -51,8 +51,4 @@ pnpm-debug.log*
 *~
 *.lock
 
-# Firebase
-*-debug.log
-firebase-debug.log
-
 .vercel

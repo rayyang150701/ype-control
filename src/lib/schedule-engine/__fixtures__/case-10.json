@@ -1,0 +1,56 @@
+{
+ "name":"專案 J-v1",
+ "projectStart":"2023-11-15",
+ "calendar":{"workWeek":[1,2,3,4,5],"exceptions":[
+  {"from":"2024-02-17","to":"2024-02-17","working":true},
+  {"from":"2024-02-28","to":"2024-02-28","working":false},
+  {"from":"2024-04-04","to":"2024-04-05","working":false},
+  {"from":"2024-06-10","to":"2024-06-10","working":false},
+  {"from":"2024-09-17","to":"2024-09-17","working":false},
+  {"from":"2024-10-10","to":"2024-10-10","working":false},
+  {"from":"2025-01-01","to":"2025-01-01","working":false},
+  {"from":"2025-01-27","to":"2025-02-02","working":false},
+  {"from":"2025-02-28","to":"2025-02-28","working":false},
+  {"from":"2025-04-03","to":"2025-04-04","working":false}
+ ]},
+ "tasks":[
+  {"id":1,"name":"任務 01","outlineLevel":1,"parentId":null,"summary":true,"mode":"auto","duration":177,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":2,"name":"任務 02","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":0,"milestone":true,"constraintType":"ASAP","constraintDate":null,"actualStart":"2024-09-23","actualFinish":"2024-09-23T08:00","percentComplete":100,"owner":null},
+  {"id":3,"name":"任務 03","outlineLevel":2,"parentId":1,"summary":false,"mode":"auto","duration":49,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2024-09-23","actualFinish":"2024-11-29","percentComplete":100,"owner":null},
+  {"id":4,"name":"任務 04","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":112,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":5,"name":"任務 05","outlineLevel":3,"parentId":4,"summary":false,"mode":"auto","duration":63,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2024-12-02","actualFinish":"2025-03-07","percentComplete":100,"owner":null},
+  {"id":6,"name":"任務 06","outlineLevel":3,"parentId":4,"summary":false,"mode":"auto","duration":71,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":"2024-09-23","actualFinish":"2024-12-31","percentComplete":100,"owner":null},
+  {"id":7,"name":"任務 07","outlineLevel":2,"parentId":1,"summary":true,"mode":"auto","duration":28,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null},
+  {"id":8,"name":"任務 08","outlineLevel":3,"parentId":7,"summary":false,"mode":"auto","duration":28,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":9,"name":"任務 09","outlineLevel":2,"parentId":1,"summary":true,"mode":"manual","duration":10,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null,"manualStart":"2025-04-21","manualFinish":"2025-05-02"},
+  {"id":10,"name":"任務 10","outlineLevel":3,"parentId":9,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":11,"name":"任務 11","outlineLevel":3,"parentId":9,"summary":false,"mode":"auto","duration":3,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null},
+  {"id":12,"name":"任務 12","outlineLevel":2,"parentId":1,"summary":true,"mode":"manual","duration":27,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":null,"owner":null,"manualStart":"2025-05-05","manualFinish":"2025-06-10"},
+  {"id":13,"name":"任務 13","outlineLevel":3,"parentId":12,"summary":false,"mode":"auto","duration":1,"milestone":false,"constraintType":"ASAP","constraintDate":null,"actualStart":null,"actualFinish":null,"percentComplete":0,"owner":null}
+ ],
+ "links":[
+  {"pred":2,"succ":3,"type":"FS","lag":0},
+  {"pred":3,"succ":5,"type":"FS","lag":0},
+  {"pred":2,"succ":6,"type":"FS","lag":0},
+  {"pred":5,"succ":7,"type":"FS","lag":0},
+  {"pred":7,"succ":9,"type":"FS","lag":0},
+  {"pred":9,"succ":12,"type":"FS","lag":0},
+  {"pred":11,"succ":12,"type":"FS","lag":0}
+ ],
+ "expected":[
+  {"id":1,"start":"2024-09-23","finish":"2025-06-10","critical":true,"percent":85,"totalFloat":0.0},
+  {"id":2,"start":"2024-09-23","finish":"2024-09-23","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":3,"start":"2024-09-23","finish":"2024-11-29","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":4,"start":"2024-09-23","finish":"2025-03-07","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":5,"start":"2024-12-02","finish":"2025-03-07","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":6,"start":"2024-09-23","finish":"2024-12-31","critical":false,"percent":100,"totalFloat":0.0},
+  {"id":7,"start":"2025-03-10","finish":"2025-04-18","critical":false,"percent":0,"totalFloat":33.0},
+  {"id":8,"start":"2025-03-10","finish":"2025-04-18","critical":false,"percent":0,"totalFloat":33.0},
+  {"id":9,"start":"2025-04-21","finish":"2025-05-02","critical":false,"percent":0,"totalFloat":26.0},
+  {"id":10,"start":"2025-04-21","finish":"2025-04-21","critical":false,"percent":0,"totalFloat":35.0},
+  {"id":11,"start":"2025-04-21","finish":"2025-04-23","critical":false,"percent":0,"totalFloat":33.0},
+  {"id":12,"start":"2025-05-05","finish":"2025-06-10","critical":true,"percent":0,"totalFloat":0.0},
+  {"id":13,"start":"2025-05-05","finish":"2025-05-05","critical":false,"percent":0,"totalFloat":26.0}
+ ],
+ "expectedProject":{"start":"2024-09-23","finish":"2025-06-10"}
+}

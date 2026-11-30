@@ -5,9 +5,6 @@ export const dynamic = 'force-dynamic';
 // 支援 Vercel Serverless Function 執行時間最大化 (Node.js runtime)
 export const maxDuration = 60;
 
-const DEFAULT_GAS_URL =
-  'https://script.google.com/macros/s/AKfycbzofi5NGKF9qv8q6JTnThYSp85OOqH2ElJ7d_zFWGtLP6QZ_92G2s1FTAb4BmYozeSkqw/exec';
-
 /**
  * 向 Google Apps Script 發送 POST 請求，並正確處理 GAS 的 HTTP 302 轉址：
  * GAS 執行完 doPost(e) 後會回傳 302 Found 導向 script.googleusercontent.com/macros/echo?...
@@ -46,10 +43,18 @@ async function postToGas(gasUrl: string, payload: Record<string, any>): Promise<
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const gasUrl =
+    const gasUrl = (
       process.env.GOOGLE_APPS_SCRIPT_URL ||
       process.env.NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL ||
-      DEFAULT_GAS_URL;
+      ''
+    ).trim();
+
+    if (!gasUrl) {
+      return NextResponse.json(
+        { success: false, message: '系統尚未設定 GOOGLE_APPS_SCRIPT_URL 或 NEXT_PUBLIC_GOOGLE_APPS_SCRIPT_URL 環境變數' },
+        { status: 500 }
+      );
+    }
 
     // 處理檔案刪除
     if (body.action === 'delete') {

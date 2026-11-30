@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { CurrentUser, UserRole } from '@/types';
-import { syncCurrentUser } from '@/lib/actions';
+import { syncCurrentUser, logoutSession } from '@/lib/actions';
 
 // 五大標準角色定義（符合權限管制表）
 export type NormalizedRole = 'admin' | 'management' | 'execution' | 'monitor' | 'guest';
@@ -287,6 +287,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setCurrentUser(null);
+    // 一併清除伺服器端登入憑證（httpOnly cookie），失敗不影響前端登出
+    logoutSession().catch(() => {});
     try {
       localStorage.removeItem('ype_current_user');
       sessionStorage.removeItem('ype_current_user');
