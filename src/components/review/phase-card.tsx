@@ -5,7 +5,7 @@ import { AlertTriangle, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import type { CompareBase, PhaseView, TaskRow } from '@/lib/review/calc';
-import { signed } from '@/lib/review/calc';
+import { FA_COVERS, signed } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import {
   CA_STATUS_LABELS,
@@ -245,7 +245,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
   const [faAdding, setFaAdding] = useState(false);
   const [faEditingId, setFaEditingId] = useState<string | null>(null);
   const taskName = (id: string) => faTasks.find((r) => r.task.id === id)?.task.name ?? '';
-  const { row, fa, faTotal, unexplainedDays, ca, change } = phase;
+  const { row, fa, faTotal, unexplainedDays, ca, change, pushedDays, pushedBy, ownDelayDays } = phase;
 
   const headline =
     base === 'lastReview' ? (
@@ -273,6 +273,11 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
       </div>
 
       <div className="mt-1">{headline}</div>
+      {pushedDays > 0 && (
+        <div className="text-xs font-semibold text-slate-600" title="被前面階段推遲的天數不用 F/A 說明">
+          其中{pushedBy ? <>被「{pushedBy}」</> : '被前面任務'}推遲 <b>{pushedDays}</b> 天，自身延誤 <b>{ownDelayDays ?? 0}</b> 天
+        </div>
+      )}
       {row.addedAfterBaseline && <div className="text-xs font-semibold text-slate-500">開案版本之後新增的階段，不計延誤</div>}
       <div className="text-xs text-slate-500">
         {base === 'lastReview' && row.delayDays !== null && <span className="mr-2">累計 vs 開案版本：<DelayBadge days={row.delayDays} size="sm" /></span>}
@@ -400,11 +405,11 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
             {unexplainedDays > 0 ? (
               <span>
                 尚有 <b>{unexplainedDays}</b> 天未說明原因
-                {fa.length === 0 ? '' : '（可能含前一階段順延，排程引擎接上後會自動拆分）'}
+                {pushedDays > 0 && FA_COVERS === 'own' ? '（被推遲的天數不用說明）' : ''}
               </span>
             ) : (
               <span>
-                F/A 合計比延遲天數多 <b>{-unexplainedDays}</b> 天，請確認天數
+                F/A 合計比{pushedDays > 0 && FA_COVERS === 'own' ? '自身延誤' : '延遲天數'}多 <b>{-unexplainedDays}</b> 天，請確認天數
               </span>
             )}
           </div>

@@ -387,3 +387,77 @@ describe('公司標準範本（定案版）', () => {
     }
   });
 });
+
+describe('自動順延：預計完成晚了 → 後續任務與專案完工跟著順延', () => {
+  const lockA = () => {
+    const base = { ...buildDemoDatasets().find((d) => d.project.id === 'sample-d')!, calendar: NO_HOLIDAY };
+    const doc = planFromTemplate(findPlanTemplate('equipment')!, START);
+    const locked = demoLockPlan(base, doc, NO_HOLIDAY);
+    if (!locked.success) throw new Error(locked.message);
+    return locked.data;
+  };
+  const phaseOf = (v: ReturnType<typeof computeProjectReview>, name: string) => v.phases.find((p) => p.row.task.name === name)!;
+
+  it('物料齊料預計晚 10 個工作日 → 施工與驗收、教材、教育訓練、專案完工都晚 10 個工作日；被推遲的天數不用 F/A', () => {
+    let ds = lockA();
+    const before = computeProjectReview(ds, START);
+    expect(before.reschedule.status).toBe('engine');
+    expect(before.summary.delayDays).toBe(0);
+
+    const arrive = ds.tasks.find((t) => t.name === '物料齊料')!;
+    expect(arrive.finish).toBe('2027-01-27');
+    const res = demoUpdateProgress(ds, arrive.id, { actualStart: null, actualFinish: null, forecastFinish: '2027-02-10', percent: 0 });
+    if (!res.success) throw new Error(res.message);
+    ds = res.data;
+    const v = computeProjectReview(ds, START);
+
+    const row = (name: string) => v.rows.find((r) => r.task.name === name)!;
+    expect(row('支架／機構件製作').current.start).toBe('2027-02-11'); // 原 01/28
+    expect(row('支架／機構件製作').autoShifted).toBe(true);
+    expect(row('教育訓練').current.finish).toBe('2027-07-07'); // 原 06/23，+10 個工作日
+    expect(v.summary.forecastFinish).toBe('2027-07-07');
+
+    const prep = phaseOf(v, '備料階段');
+    expect(prep.row.delayDays).toBe(14);
+    expect(prep.pushedDays).toBe(0);
+    expect(prep.unexplainedDays).toBe(14); // 備料自己晚，要 F/A
+
+    const lines = phaseOf(v, '施工與驗收階段');
+    expect(lines.row.delayDays).toBe(14);
+    expect(lines.pushedDays).toBe(14);
+    expect(lines.pushedBy).toBe('備料階段');
+    expect(lines.ownDelayDays).toBe(0);
+    expect(lines.unexplainedDays).toBe(0); // 被推遲的不用說明
+    expect(phaseOf(v, '教育訓練').pushedDays).toBe(14);
+
+    // 開案版本不變
+    expect(ds.baseline!.snapshot.tasks.find((t) => t.name === '物料齊料')!.finish).toBe('2027-01-27');
+  });
+
+  it('已過原定完成日又沒填預計 → 至少到今天，後面的任務也跟著往後', () => {
+    let ds = lockA();
+    const kickoff = ds.tasks.find((t) => t.name === '專案開案')!;
+    const done = demoUpdateProgress(ds, kickoff.id, { actualStart: START, actualFinish: START, forecastFinish: null, percent: 100 });
+    if (!done.success) throw new Error(done.message);
+    ds = done.data;
+    const v = computeProjectReview(ds, '2026-12-10'); // 簽呈 12/01 應完成卻沒填
+    const sign = v.rows.find((r) => r.task.name === '簽呈／合約／訂單')!;
+    expect(sign.needsUpdate).toBe(true);
+    expect(sign.current.finish).toBe('2026-12-10');
+    const partno = v.rows.find((r) => r.task.name === '建立料號')!;
+    expect((partno.current.start ?? '') > '2026-12-10').toBe(true);
+    expect(partno.autoShifted).toBe(true);
+  });
+
+  it('沒有相依的舊匯入資料：不順延，維持原本做法', () => {
+    const ds = lockA();
+    const noLinks = { ...ds, links: [], baseline: { ...ds.baseline!, snapshot: { ...ds.baseline!.snapshot, links: [] } } };
+    const arrive = noLinks.tasks.find((t) => t.name === '物料齊料')!;
+    const res = demoUpdateProgress(noLinks, arrive.id, { actualStart: null, actualFinish: null, forecastFinish: '2027-02-10', percent: 0 });
+    if (!res.success) throw new Error(res.message);
+    const v = computeProjectReview(res.data, START);
+    expect(v.reschedule.status).toBe('no-links');
+    expect(v.rows.find((r) => r.task.name === '支架／機構件製作')!.current.start).toBe('2027-01-28');
+    expect(v.phases.every((p) => p.pushedDays === 0)).toBe(true);
+  });
+});

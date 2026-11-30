@@ -208,9 +208,14 @@ function TaskProgressCard({
         </dd>
         <dt className="text-slate-500">目前排程</dt>
         <dd className="text-right text-slate-700">
-          {fmtDate(t.start)} – {fmtDate(t.finish)}
+          {row.autoShifted ? `${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}` : `${fmtDate(t.start)} – ${fmtDate(t.finish)}`}
         </dd>
       </dl>
+      {row.autoShifted && (
+        <p className="mt-1 text-xs text-slate-600">
+          前面的任務晚了，系統依相依自動順延{row.pushedDays > 0 ? `（被推遲 ${row.pushedDays} 天）` : ''}；原計畫 {fmtDate(t.start)} – {fmtDate(t.finish)}
+        </p>
+      )}
       {row.needsUpdate && <p className="mt-1 text-xs font-semibold text-amber-700">已過預定完成日仍未完成，請填實際完成或預計完成日</p>}
 
       <form

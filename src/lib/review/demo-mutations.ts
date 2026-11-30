@@ -161,6 +161,7 @@ export function demoLockPlan(ds: ProjectScheduleDataset, raw: unknown, calendar:
       ...ds,
       baseline: { id: newId('ver'), name: '開案版本', isBaseline: true, reason: '計畫排程鎖定為開案版本', createdAt: nowIso(), createdBy: '展示', snapshot: { ...file, plan: p.doc } },
       tasks: merged.tasks,
+      links: file.links,
       plan: planState(ds, p.doc, true),
     },
     `已鎖定為開案版本（預計完工 ${p.run.projectFinish}，展示模式）`,
@@ -176,7 +177,7 @@ export function demoPublishPlan(ds: ProjectScheduleDataset, raw: unknown, reason
   const file = planToImportFile(p.doc, p.run, 'current', ds.project.name);
   const merged = mergeImportedTasks(file, ds.tasks, () => newId('task'));
   return ok(
-    { ...ds, tasks: merged.tasks, plan: planState(ds, p.doc, true) },
+    { ...ds, tasks: merged.tasks, links: file.links, plan: planState(ds, p.doc, true) },
     `另存新版本：新增 ${merged.added}、更新 ${merged.updated}${merged.removed.length ? `、移除 ${merged.removed.length}` : ''} 個任務（展示模式）`,
   );
 }

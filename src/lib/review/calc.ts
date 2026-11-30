@@ -4,7 +4,10 @@
  * 規則（規格 4.5、4.6）
  * - 任務「目前完成日」：已完成 → 實際完成；未完成有預計 → 預計完成；
  *   否則用目前排程完成日，若已過今天仍未完成 → 視為今天（並提示負責人更新）。
- * - 摘要任務：開始＝子任務最早、完成＝子任務最晚（第一版不經排程引擎）。
+ * - 有相依時，再用排程引擎把上面的日期往後推（reschedule.ts）：前面的任務晚了，後面的任務自動順延。
+ *   沒有相依（只有日期的舊匯入檔）→ 不順延，畫面註明。
+ * - 摘要任務：開始＝子任務最早、完成＝子任務最晚。
+ * - 階段延遲拆成「被前面階段推遲」與「自身延誤」；「尚有 N 天未說明原因」只算自身延誤。
  * - 延遲天數＝目前完成日 − 開案版本完成日（日曆天）；比原定早＝負數（顯示「提前」）。
  * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
  * - 階段＝第一層任務（outlineLevel 1）。
@@ -21,7 +24,11 @@ import type {
   ReviewSnapshotPhase,
   SchedTask,
 } from './types';
+import type { CalendarInput } from '@/lib/schedule-engine';
+import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { diffDays, maxDate, minDate } from './dates';
+import { calendarFromHolidays } from './plan-engine';
+import { rescheduleCurrent, type RescheduleStatus } from './reschedule';
 
 export type CompareBase = 'baseline' | 'lastReview';
 
@@ -43,6 +50,10 @@ export interface TaskRow {
   needsUpdate: boolean;
   /** current.finish − baseline.finish；沒有開案版本日期時為 null */
   delayDays: number | null;
+  /** 被前置任務推遲的天數（日曆天，≥0）；沒有相依資料時為 0 */
+  pushedDays: number;
+  /** 被系統依相依自動順延（日期不是負責人自己填的） */
+  autoShifted: boolean;
   addedAfterBaseline: boolean;
 }
 
@@ -70,9 +81,15 @@ export interface PhaseView {
   row: TaskRow;
   fa: PhaseFa[];
   faTotal: number;
+  /** 延遲裡「被前面階段推遲」的天數（≥0，不超過延遲天數）；被推遲的天數不需要 F/A 說明 */
+  pushedDays: number;
+  /** 推遲來自哪個階段（延誤最多的那個前置所在的階段） */
+  pushedBy: string | null;
+  /** 自身延誤＝延遲（只算晚的部分）− 被推遲；null：沒有開案版本日期 */
+  ownDelayDays: number | null;
   /**
-   * 延遲天數（只算晚的部分）− F/A 合計。
-   * > 0：尚有 N 天未說明原因；< 0：F/A 合計比延遲天數多；null：沒有開案版本日期。
+   * 自身延誤 − F/A 合計。
+   * > 0：尚有 N 天未說明原因；< 0：F/A 合計比自身延誤多；null：沒有開案版本日期。
    */
   unexplainedDays: number | null;
   ca: CorrectiveAction[];
@@ -98,6 +115,8 @@ export interface ProjectSummary {
 }
 
 export interface ProjectReviewView {
+  /** 'engine'＝有相依、已依相依自動順延；'no-links'＝沒有相依資料；'error'＝引擎推不動（message 說明） */
+  reschedule: { status: RescheduleStatus; message?: string };
   rows: TaskRow[];
   phases: PhaseView[];
   summary: ProjectSummary;
@@ -125,8 +144,30 @@ function leafCurrent(t: SchedTask, today: DateStr): { range: DateRange; done: bo
   return { range: { start, finish: t.finish }, done, needsUpdate: false };
 }
 
-/** 任務依 sort 排序後建立樹狀列（深度優先，與 MS Project 列順序相同） */
-export function buildTaskRows(ds: ProjectScheduleDataset, today: DateStr): TaskRow[] {
+/**
+ * 「尚有 N 天未說明原因」要用哪一段延誤算：
+ * - 'own'（2026-11-30 Ray 決定）：只算自身延誤，被前面階段推遲的天數不用 F/A 說明。
+ * - 'total'：用整段延誤（舊做法，被推遲的天數也要說明）。
+ */
+export const FA_COVERS = 'own' as 'own' | 'total';
+
+/** 預設工作日曆：週一～五＋內建國定假日（正式資料由伺服器帶公司假日進 ds.calendar） */
+const DEFAULT_CALENDAR: CalendarInput = calendarFromHolidays(DEFAULT_TAIWAN_HOLIDAYS);
+
+/** 目前排程的相依：sched_links（ds.links）沒有時，用開案版本快照裡的相依 */
+export function currentLinks(ds: ProjectScheduleDataset) {
+  return ds.links?.length ? ds.links : ds.baseline?.snapshot.links ?? [];
+}
+
+/**
+ * 任務依 sort 排序後建立樹狀列（深度優先，與 MS Project 列順序相同）。
+ * moved：依相依自動順延後的日期（reschedule.ts），沒有就照原本規則。
+ */
+export function buildTaskRows(
+  ds: ProjectScheduleDataset,
+  today: DateStr,
+  moved?: Map<string, { start: DateStr | null; finish: DateStr }>,
+): TaskRow[] {
   const tasks = ds.tasks.filter((t) => t.outlineLevel >= 1).slice().sort((a, b) => a.sort - b.sort);
   const byUid = new Map(tasks.map((t) => [t.uid, t]));
   const children = new Map<string, SchedTask[]>();
@@ -155,6 +196,8 @@ export function buildTaskRows(ds: ProjectScheduleDataset, today: DateStr): TaskR
       done: false,
       needsUpdate: false,
       delayDays: null,
+      pushedDays: 0,
+      autoShifted: false,
       addedAfterBaseline: !!ds.baseline && !baseMap.has(t.uid),
     };
     rows.push(row);
@@ -164,6 +207,11 @@ export function buildTaskRows(ds: ProjectScheduleDataset, today: DateStr): TaskR
       row.current = c.range;
       row.done = c.done;
       row.needsUpdate = c.needsUpdate;
+      const m = moved?.get(t.uid);
+      if (m && c.range.finish && m.finish > c.range.finish) {
+        row.current = { start: m.start ?? c.range.start, finish: m.finish };
+        row.autoShifted = true;
+      }
     } else {
       const aggs = kids.map((k) => visit(k, myPhase));
       row.current = {
@@ -225,7 +273,9 @@ function prevPhase(snapshot: ReviewSnapshot | undefined, uid: string): ReviewSna
 }
 
 export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr): ProjectReviewView {
-  const rows = buildTaskRows(ds, today);
+  const resched = rescheduleCurrent(ds.tasks, currentLinks(ds), ds.calendar ?? DEFAULT_CALENDAR, today);
+  const rows = buildTaskRows(ds, today, resched.moved);
+  const push = resched.status === 'engine' ? pushAnalysis(rows, resched.links) : null;
   const rowById = new Map(rows.map((r) => [r.task.id, r]));
   const taskName = (id: string) => rowById.get(id)?.task.name ?? '';
   const lastReview = ds.reviews[0] ?? null;
@@ -240,7 +290,11 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
       const ca = ds.correctiveActions
         .filter((c) => c.phaseTaskId === row.task.id)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      const unexplainedDays = row.delayDays === null ? null : Math.max(row.delayDays, 0) - faTotal;
+      const late = row.delayDays === null ? null : Math.max(row.delayDays, 0);
+      const ext = push?.phase.get(row.task.id);
+      const pushedDays = late === null || !ext ? 0 : Math.min(ext.days, late);
+      const ownDelayDays = late === null ? null : late - pushedDays;
+      const unexplainedDays = late === null || ownDelayDays === null ? null : (FA_COVERS === 'own' ? ownDelayDays : late) - faTotal;
 
       let change: PhaseChange | null = null;
       if (prev) {
@@ -259,7 +313,7 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
           completedCa: ca.filter((c) => c.status === 'done' && prevCa.has(c.id) && prevCa.get(c.id)!.status !== 'done'),
         };
       }
-      return { row, fa, faTotal, unexplainedDays, ca, change };
+      return { row, fa, faTotal, pushedDays, pushedBy: pushedDays > 0 ? ext?.by ?? null : null, ownDelayDays, unexplainedDays, ca, change };
     });
 
   // 專案彙總
@@ -303,7 +357,61 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
       prev?.project.forecastFinish && forecastFinish ? diffDays(prev.project.forecastFinish, forecastFinish) : null,
   };
 
-  return { rows, phases, summary, lastReview };
+  return {
+    reschedule: { status: resched.status, message: resched.message },
+    rows,
+    phases,
+    summary,
+    lastReview,
+  };
+}
+
+/**
+ * 被前置推遲的天數（同排程引擎 compare.ts 的定義）：
+ * 前置任務（含上層摘要的前置）完成日延誤的最大天數，但不超過本任務開始日延後的天數。
+ * 階段：只看「階段外面」的前置，取階段內各任務的最大值（例如備料晚 22 天 → 安裝階段被推遲 22 天）。
+ */
+function pushAnalysis(rows: TaskRow[], links: { predId: string; succId: string }[]) {
+  const byUid = new Map(rows.map((r) => [r.task.uid, r]));
+  const byId = new Map(rows.map((r) => [r.task.id, r]));
+  const predsOf = new Map<string, string[]>();
+  for (const l of links) {
+    if (!predsOf.has(l.succId)) predsOf.set(l.succId, []);
+    predsOf.get(l.succId)!.push(l.predId);
+  }
+  const effectivePreds = (t: SchedTask): string[] => {
+    const out: string[] = [];
+    for (let cur: SchedTask | undefined = t, guard = 0; cur && guard < 50; cur = cur.parentUid ? byUid.get(cur.parentUid)?.task : undefined, guard++) {
+      out.push(...(predsOf.get(cur.uid) ?? []));
+    }
+    return out;
+  };
+  const phase = new Map<string, { days: number; by: string | null }>();
+  for (const r of rows) {
+    if (!r.isLeaf || !r.baseline?.start || !r.current.start) continue;
+    const startDelay = diffDays(r.baseline.start, r.current.start);
+    if (startDelay <= 0) continue;
+    let all = 0;
+    let ext = 0;
+    let extBy: TaskRow | null = null;
+    for (const pu of effectivePreds(r.task)) {
+      const p = byUid.get(pu);
+      const d = p?.delayDays ?? 0;
+      if (!p || d <= 0) continue;
+      all = Math.max(all, d);
+      if (p.phaseId !== r.phaseId && d > ext) {
+        ext = d;
+        extBy = p;
+      }
+    }
+    r.pushedDays = Math.max(0, Math.min(startDelay, all, r.delayDays ?? 0)); // 不超過自己的延誤天數
+    const e = Math.min(startDelay, ext);
+    if (r.phaseId && e > 0 && e > (phase.get(r.phaseId)?.days ?? 0)) {
+      const byPhase = extBy?.phaseId ? byId.get(extBy.phaseId)?.task.name ?? null : null;
+      phase.set(r.phaseId, { days: e, by: byPhase });
+    }
+  }
+  return { phase };
 }
 
 /** 甘特圖灰條（比較基準）的日期 */
@@ -332,6 +440,7 @@ export function buildReviewSnapshot(ds: ProjectScheduleDataset, today: DateStr):
       baselineFinish: p.row.baseline?.finish ?? null,
       currentFinish: p.row.current.finish,
       delayDays: p.row.delayDays,
+      pushedDays: p.pushedDays,
       fa: p.fa.flatMap((g) =>
         g.reasons.map((r) => ({
           id: r.id,

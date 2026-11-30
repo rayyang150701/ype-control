@@ -134,6 +134,13 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         </div>
       ) : (
         <>
+          {view.reschedule.status !== 'engine' && (
+            <p className="mt-3 rounded bg-slate-100 px-3 py-2 text-xs text-slate-600 print:hidden">
+              {view.reschedule.status === 'no-links'
+                ? '這份排程沒有任務相依資料（例如只有日期的舊匯入檔），預估完工只看各任務自己填的日期，後面的任務不會自動順延，也無法拆出「被推遲」的天數。'
+                : `排程引擎無法依相依重推（${view.reschedule.message ?? '原因不明'}），預估完工只看各任務自己填的日期，後面的任務不會自動順延。`}
+            </p>
+          )}
           {!summary.hasBaseline && (
             <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">尚未匯入開案版本，延遲天數無法計算。</p>
           )}

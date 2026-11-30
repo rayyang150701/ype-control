@@ -11,7 +11,7 @@ import { isResponsiblePerson } from './permissions';
 import { buildDemoDatasets } from './__fixtures__/demo-data';
 import { toDateStr } from './dates';
 import { planFromImportFile, type PlanCopySource, type PlanDoc, type PlanState } from './plan';
-import type { CalendarHoliday } from './plan-engine';
+import { calendarFromHolidays, type CalendarHoliday } from './plan-engine';
 import type {
   CorrectiveAction,
   CorrectiveActionStatus,
@@ -177,7 +177,7 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   if (!projects.length) return [];
   const ids = projects.map((p) => p.id);
   const inIds = (q: any) => q.in('project_id', ids);
-  const [tasks, versions, fas, cas, reviews, plans] = await Promise.all([
+  const [tasks, versions, fas, cas, reviews, plans, linkRows] = await Promise.all([
     fetchAll('sched_tasks', '*', (q) => inIds(q).is('archived_at', null).order('sort', { ascending: true })),
     fetchAll('sched_versions', '*', (q) => inIds(q).eq('is_baseline', true)),
     fetchAll('sched_delay_reasons', '*', (q) => inIds(q).order('created_at', { ascending: true })),
@@ -188,7 +188,13 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
       if (e instanceof SchedTablesMissingError) return null;
       throw e;
     }),
+    fetchAll('sched_links', 'project_id, pred_source_uid, succ_source_uid, link_type, lag_days', inIds).catch((e) => {
+      if (e instanceof SchedTablesMissingError) return [];
+      throw e;
+    }),
   ]);
+  // 工作日曆（公司假日＋補班），讓「自動順延」和計畫排程用同一份日曆
+  const calendar = calendarFromHolidays(await getHolidays());
 
   // C/A 已轉待辦 → 讀待辦狀態
   const actionItemIds = cas.map((c) => c.action_item_id).filter(Boolean);
@@ -217,6 +223,12 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   const reviewBy = group(reviews, mapReview);
   const baselineBy = new Map(versions.map((v) => [v.project_id, mapVersion(v)]));
   const planBy = new Map((plans ?? []).map((r) => [r.project_id, mapPlan(r)]));
+  const linksBy = group(linkRows, (r) => ({
+    predId: r.pred_source_uid as string,
+    succId: r.succ_source_uid as string,
+    type: (r.link_type ?? 'FS') as 'FS' | 'SS' | 'FF' | 'SF',
+    lagDays: Number(r.lag_days ?? 0),
+  }));
 
   return projects.map((p) => ({
     project: p,
@@ -225,6 +237,8 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
     delayReasons: faBy.get(p.id) ?? [],
     correctiveActions: caBy.get(p.id) ?? [],
     reviews: reviewBy.get(p.id) ?? [],
+    links: linksBy.get(p.id) ?? [],
+    calendar,
     // undefined＝計畫排程資料表尚未建立；null＝這個專案還沒有計畫
     ...(plans ? { plan: planBy.get(p.id) ?? null } : {}),
   }));
