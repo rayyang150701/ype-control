@@ -68,7 +68,9 @@ export function ActionItemDialog({
   onSuccess,
 }: ActionItemDialogProps) {
   const router = useRouter();
-  const { currentUser } = useAdmin();
+  const { currentUser, isAdmin } = useAdmin();
+  // 「建立全新專案」只有 admin／management（伺服器端 createPocProject 同一規則；2026-11-30 Ray 決定）
+  const canCreateProject = isAdmin;
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
@@ -692,7 +694,7 @@ export function ActionItemDialog({
           <div>
             <div className="flex items-center justify-between mb-1">
               <Label className="text-sm font-semibold">所屬專案項目 *</Label>
-              {!item && (
+              {!item && canCreateProject && (
                 <button
                   type="button"
                   onClick={() => setIsCreatingNewProject(!isCreatingNewProject)}

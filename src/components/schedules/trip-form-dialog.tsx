@@ -454,8 +454,9 @@ export function TripFormDialog({
   onProjectCreated,
 }: TripFormDialogProps) {
   const { toast } = useToast();
-  const { isAdmin, isEditor, isGuest, setIsLoginDialogOpen } = useAdmin();
-  const canCreateProject = (isAdmin || isEditor) && !isGuest;
+  const { isAdmin, isGuest, setIsLoginDialogOpen } = useAdmin();
+  // 新增專案只有 admin／management（伺服器端 createPocProject 同一規則；2026-11-30 Ray 決定）
+  const canCreateProject = isAdmin && !isGuest;
 
   const [projectList, setProjectList] = useState<Project[]>(projects);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
@@ -469,7 +470,7 @@ export function TripFormDialog({
     if (!canCreateProject) {
       toast({
         title: '權限不足',
-        description: '建立新專案僅限管理員或編輯者執行，請先登入帳號。',
+        description: '建立新專案僅限管理者與 PM，請用有權限的帳號登入。',
         variant: 'destructive',
       });
       if (isGuest) {
