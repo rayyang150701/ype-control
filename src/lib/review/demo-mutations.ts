@@ -1,15 +1,20 @@
 /**
  * 展示模式的修改：與 server action 同一套檢查，但只改瀏覽器裡的資料，不碰資料庫。
  */
+import type { CalendarInput } from '@/lib/schedule-engine';
 import { buildReviewSnapshot } from './calc';
 import { mergeImportedTasks } from './import';
+import type { PlanDoc, PlanState } from './plan';
+import { actualsFromTasks, planToImportFile, runPlan } from './plan-engine';
 import type { DateStr, ProjectScheduleDataset, ReviewActionResult, ScheduleImportKind } from './types';
 import {
   parseCorrectiveActionInput,
   parseDelayReasonInput,
+  parsePlanDoc,
   parseProgressInput,
   parseScheduleImport,
   parseTaskName,
+  parseVersionReason,
 } from './validate';
 
 let seq = 0;
@@ -116,4 +121,63 @@ export function demoRenameTask(ds: ProjectScheduleDataset, taskId: string, rawNa
   if (!parsed.ok) return bad(parsed.errors.join('；'));
   if (!ds.tasks.some((t) => t.id === taskId)) return bad('找不到這個任務');
   return ok({ ...ds, tasks: ds.tasks.map((t) => (t.id === taskId ? { ...t, name: parsed.value } : t)) }, '已更新任務名稱（展示模式）');
+}
+
+// ── 計畫排程（展示模式）：同一套檢查與推算，只改瀏覽器分頁裡的資料 ─────────────
+
+function preparePlan(ds: ProjectScheduleDataset, raw: unknown, calendar: CalendarInput) {
+  const parsed = parsePlanDoc(raw);
+  if (!parsed.ok) return { ok: false as const, message: parsed.errors.join('；') };
+  const run = runPlan(parsed.value, calendar, actualsFromTasks(ds.tasks));
+  if (!run.ok) return { ok: false as const, message: run.message };
+  return { ok: true as const, doc: parsed.value, run };
+}
+
+function planState(ds: ProjectScheduleDataset, doc: PlanDoc, publish: boolean): PlanState {
+  const now = nowIso();
+  return {
+    draft: doc,
+    published: publish ? doc : ds.plan?.published ?? null,
+    updatedAt: now,
+    updatedBy: '展示',
+    publishedAt: publish ? now : ds.plan?.publishedAt ?? null,
+  };
+}
+
+export function demoSavePlanDraft(ds: ProjectScheduleDataset, raw: unknown, calendar: CalendarInput): ReviewActionResult {
+  const p = preparePlan(ds, raw, calendar);
+  if (!p.ok) return bad(p.message);
+  return ok({ ...ds, plan: planState(ds, p.doc, false) }, '已儲存草稿（展示模式）');
+}
+
+export function demoLockPlan(ds: ProjectScheduleDataset, raw: unknown, calendar: CalendarInput): ReviewActionResult {
+  if (ds.baseline) return bad('這個專案已經有開案版本，開案版本不可再改；請用「另存新版本」');
+  const p = preparePlan(ds, raw, calendar);
+  if (!p.ok) return bad(p.message);
+  const file = planToImportFile(p.doc, p.run, 'baseline', ds.project.name);
+  const merged = mergeImportedTasks(file, ds.tasks, () => newId('task'));
+  return ok(
+    {
+      ...ds,
+      baseline: { id: newId('ver'), name: '開案版本', isBaseline: true, reason: '計畫排程鎖定為開案版本', createdAt: nowIso(), createdBy: '展示', snapshot: { ...file, plan: p.doc } },
+      tasks: merged.tasks,
+      links: file.links,
+      plan: planState(ds, p.doc, true),
+    },
+    `已鎖定為開案版本（預計完工 ${p.run.projectFinish}，展示模式）`,
+  );
+}
+
+export function demoPublishPlan(ds: ProjectScheduleDataset, raw: unknown, reason: unknown, calendar: CalendarInput): ReviewActionResult {
+  const r = parseVersionReason(reason);
+  if (!r.ok) return bad(r.errors.join('；'));
+  if (!ds.baseline) return bad('還沒有開案版本，請先「鎖定為開案版本」');
+  const p = preparePlan(ds, raw, calendar);
+  if (!p.ok) return bad(p.message);
+  const file = planToImportFile(p.doc, p.run, 'current', ds.project.name);
+  const merged = mergeImportedTasks(file, ds.tasks, () => newId('task'));
+  return ok(
+    { ...ds, tasks: merged.tasks, links: file.links, plan: planState(ds, p.doc, true) },
+    `另存新版本：新增 ${merged.added}、更新 ${merged.updated}${merged.removed.length ? `、移除 ${merged.removed.length}` : ''} 個任務（展示模式）`,
+  );
 }

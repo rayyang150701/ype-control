@@ -18,6 +18,7 @@ import { fmtDate } from '@/lib/review/dates';
 import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demoSaveFa, demoSaveReview } from '@/lib/review/demo-mutations';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
 import { PhaseCard } from './phase-card';
+import { ProjectTabs } from './project-tabs';
 import { ImportScheduleDialog, SaveReviewDialog } from './review-dialogs';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
@@ -118,14 +119,28 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
           </Button>
         </div>
       </div>
+      <ProjectTabs projectId={pid} active="review" mode={mode} />
 
       {!summary.hasSchedule ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-600">
           <p className="font-semibold">這個專案還沒有排程資料</p>
-          <p className="mt-1 text-sm">{canEdit ? '請按「匯入排程」上傳開案版本 JSON。' : '請專案負責人匯入開案版本。'}</p>
+          <p className="mt-1 text-sm">
+            請到
+            <Link href={withDemo(`/project-review/${pid}/plan`, mode)} className="mx-1 font-semibold text-blue-700 hover:underline">
+              計畫排程
+            </Link>
+            建立並鎖定為開案版本{canEdit ? '，或按「匯入排程」上傳開案版本 JSON' : ''}。
+          </p>
         </div>
       ) : (
         <>
+          {view.reschedule.status !== 'engine' && (
+            <p className="mt-3 rounded bg-slate-100 px-3 py-2 text-xs text-slate-600 print:hidden">
+              {view.reschedule.status === 'no-links'
+                ? '這份排程沒有任務相依資料（例如只有日期的舊匯入檔），預估完工只看各任務自己填的日期，後面的任務不會自動順延，也無法拆出「被推遲」的天數。'
+                : `排程引擎無法依相依重推（${view.reschedule.message ?? '原因不明'}），預估完工只看各任務自己填的日期，後面的任務不會自動順延。`}
+            </p>
+          )}
           {!summary.hasBaseline && (
             <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">尚未匯入開案版本，延遲天數無法計算。</p>
           )}

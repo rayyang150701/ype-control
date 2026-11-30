@@ -221,6 +221,7 @@ function buildProject(spec: DemoSpec, today: DateStr): ProjectScheduleDataset {
       clientName: spec.client,
     },
     tasks,
+    links: currentFile.links,
     baseline: {
       id: `${pid}-v1`,
       name: '開案版本',
@@ -290,6 +291,7 @@ function buildProject(spec: DemoSpec, today: DateStr): ProjectScheduleDataset {
     const prevState: ProjectScheduleDataset = {
       ...ds,
       tasks: mergeImportedTasks(prevFile, [], (uid) => `${pid}-t${uid}`).tasks,
+      links: prevFile.links,
       delayReasons: fas.length > 1 ? fas.slice(0, -1) : fas,
       correctiveActions: (cas.length > 1 ? cas.slice(0, -1) : cas).map((c) =>
         c.status === 'done' ? { ...c, status: 'in_progress' as const } : c,

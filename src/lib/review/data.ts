@@ -5,10 +5,13 @@
  * 或沒有設定 Supabase 連線時，自動改用去識別化樣本（展示模式），絕不寫入資料庫。
  */
 import { createClient } from '@/lib/supabase/server';
-import { getAllProjectsForInternal, getProjectInfoForReview, getUsers } from '@/lib/actions';
+import { getAllProjectsForInternal, getHolidays, getProjectInfoForReview, getUsers } from '@/lib/actions';
+import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isResponsiblePerson } from './permissions';
 import { buildDemoDatasets } from './__fixtures__/demo-data';
 import { toDateStr } from './dates';
+import { planFromImportFile, type PlanCopySource, type PlanDoc, type PlanState } from './plan';
+import { calendarFromHolidays, type CalendarHoliday } from './plan-engine';
 import type {
   CorrectiveAction,
   CorrectiveActionStatus,
@@ -17,6 +20,7 @@ import type {
   ReviewDataMode,
   ReviewProjectInfo,
   ReviewRecord,
+  ScheduleImportFile,
   SchedTask,
   SchedVersion,
 } from './types';
@@ -124,6 +128,16 @@ function mapReview(r: any): ReviewRecord {
   };
 }
 
+function mapPlan(r: any): PlanState {
+  return {
+    draft: r.plan as PlanDoc,
+    published: (r.published_plan as PlanDoc) ?? null,
+    updatedAt: r.updated_at ?? null,
+    updatedBy: r.updated_by ?? null,
+    publishedAt: r.published_at ?? null,
+  };
+}
+
 /** 待辦狀態 → C/A 狀態（C/A 轉成待辦後，以待辦狀態為準） */
 function caStatusFromActionItem(status: string | null | undefined): CorrectiveActionStatus | null {
   switch (status) {
@@ -163,13 +177,24 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   if (!projects.length) return [];
   const ids = projects.map((p) => p.id);
   const inIds = (q: any) => q.in('project_id', ids);
-  const [tasks, versions, fas, cas, reviews] = await Promise.all([
+  const [tasks, versions, fas, cas, reviews, plans, linkRows] = await Promise.all([
     fetchAll('sched_tasks', '*', (q) => inIds(q).is('archived_at', null).order('sort', { ascending: true })),
     fetchAll('sched_versions', '*', (q) => inIds(q).eq('is_baseline', true)),
     fetchAll('sched_delay_reasons', '*', (q) => inIds(q).order('created_at', { ascending: true })),
     fetchAll('sched_corrective_actions', '*', (q) => inIds(q).order('created_at', { ascending: true })),
     fetchAll('sched_reviews', '*', (q) => inIds(q).order('created_at', { ascending: false })),
+    // 計畫排程是後來加的資料表（create_sched_plan_tables.sql）；還沒建立時不影響檢討頁
+    fetchAll('sched_plans', '*', inIds).catch((e) => {
+      if (e instanceof SchedTablesMissingError) return null;
+      throw e;
+    }),
+    fetchAll('sched_links', 'project_id, pred_source_uid, succ_source_uid, link_type, lag_days', inIds).catch((e) => {
+      if (e instanceof SchedTablesMissingError) return [];
+      throw e;
+    }),
   ]);
+  // 工作日曆（公司假日＋補班），讓「自動順延」和計畫排程用同一份日曆
+  const calendar = calendarFromHolidays(await getHolidays());
 
   // C/A 已轉待辦 → 讀待辦狀態
   const actionItemIds = cas.map((c) => c.action_item_id).filter(Boolean);
@@ -197,6 +222,13 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   });
   const reviewBy = group(reviews, mapReview);
   const baselineBy = new Map(versions.map((v) => [v.project_id, mapVersion(v)]));
+  const planBy = new Map((plans ?? []).map((r) => [r.project_id, mapPlan(r)]));
+  const linksBy = group(linkRows, (r) => ({
+    predId: r.pred_source_uid as string,
+    succId: r.succ_source_uid as string,
+    type: (r.link_type ?? 'FS') as 'FS' | 'SS' | 'FF' | 'SF',
+    lagDays: Number(r.lag_days ?? 0),
+  }));
 
   return projects.map((p) => ({
     project: p,
@@ -205,6 +237,10 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
     delayReasons: faBy.get(p.id) ?? [],
     correctiveActions: caBy.get(p.id) ?? [],
     reviews: reviewBy.get(p.id) ?? [],
+    links: linksBy.get(p.id) ?? [],
+    calendar,
+    // undefined＝計畫排程資料表尚未建立；null＝這個專案還沒有計畫
+    ...(plans ? { plan: planBy.get(p.id) ?? null } : {}),
   }));
 }
 
@@ -258,6 +294,103 @@ export async function loadProjectReview(
     return { mode: 'live', data: await loadDatasetFromDb(projectId) };
   } catch (e) {
     if (e instanceof SchedTablesMissingError) return demoPick(DEMO_NOTICE_NO_TABLE);
+    throw e;
+  }
+}
+
+// ── 計畫排程頁 ─────────────────────────────────────────────
+
+export interface PlanPageData {
+  dataset: ProjectScheduleDataset;
+  /** 工作日曆用的假日（含「補班」類別） */
+  holidays: CalendarHoliday[];
+  /** 建立計畫時可複製的其他專案 */
+  copySources: PlanCopySource[];
+  /** 建立計畫時預設的專案開始日（專案的開案日，沒有就空白） */
+  defaultStart: string | null;
+}
+
+const toHolidays = (hs: { date: string; name?: string; category?: string }[]): CalendarHoliday[] =>
+  hs.map((h) => ({ date: h.date, name: h.name, category: h.category }));
+
+/** 匯入檔裡最早的開始日（當作複製來源的專案開始日） */
+function fileStart(file: ScheduleImportFile): string | null {
+  const ds = file.tasks.map((t) => t.start).filter((d): d is string => !!d).sort();
+  return ds[0] ?? null;
+}
+
+function sourceFromFile(projectId: string, label: string, file: ScheduleImportFile): PlanCopySource | null {
+  if (file.plan) return { projectId, label, plan: file.plan };
+  const start = fileStart(file);
+  if (!start || !file.tasks.length) return null;
+  try {
+    return { projectId, label, plan: planFromImportFile(file, start, label) };
+  } catch {
+    return null;
+  }
+}
+
+function demoCopySources(excludeId: string): PlanCopySource[] {
+  return buildDemoDatasets()
+    .filter((d) => d.project.id !== excludeId && d.baseline)
+    .map((d) => sourceFromFile(d.project.id, `${d.project.caseNumber} ${d.project.name}（開案版本）`, d.baseline!.snapshot))
+    .filter((x): x is PlanCopySource => !!x);
+}
+
+/** 正式資料：有計畫排程的專案用計畫；只有匯入排程的專案用最新一份版本快照 */
+async function liveCopySources(excludeId: string, names: Map<string, string>): Promise<PlanCopySource[]> {
+  const supabase = createClient();
+  const out: PlanCopySource[] = [];
+  const seen = new Set<string>([excludeId]);
+  const { data: plans, error: pErr } = await supabase.from('sched_plans').select('project_id, plan, published_plan').limit(500);
+  if (pErr && !isMissingTableError(pErr)) throw pErr;
+  for (const r of plans ?? []) {
+    if (seen.has(r.project_id) || !names.has(r.project_id)) continue;
+    seen.add(r.project_id);
+    out.push({ projectId: r.project_id, label: `${names.get(r.project_id)}（計畫排程）`, plan: (r.published_plan ?? r.plan) as PlanDoc });
+  }
+  const { data: versions, error: vErr } = await supabase
+    .from('sched_versions')
+    .select('project_id, snapshot, created_at')
+    .order('created_at', { ascending: false })
+    .limit(300);
+  if (vErr) throw vErr;
+  for (const v of versions ?? []) {
+    if (seen.has(v.project_id) || !names.has(v.project_id)) continue;
+    seen.add(v.project_id);
+    const src = sourceFromFile(v.project_id, `${names.get(v.project_id)}（最新排程）`, v.snapshot as ScheduleImportFile);
+    if (src) out.push(src);
+  }
+  return out.sort((a, b) => a.label.localeCompare(b.label, 'zh-Hant'));
+}
+
+export async function loadPlanPage(projectId: string, forceDemo: boolean): Promise<ReviewLoadResult<PlanPageData | null>> {
+  const demo = (notice: string): ReviewLoadResult<PlanPageData | null> => {
+    const ds = buildDemoDatasets().find((d) => d.project.id === projectId);
+    return demoResult(
+      ds ? { dataset: ds, holidays: toHolidays(DEFAULT_TAIWAN_HOLIDAYS), copySources: demoCopySources(projectId), defaultStart: null } : null,
+      notice,
+    );
+  };
+  if (forceDemo || projectId.startsWith('sample-')) return demo(DEMO_NOTICE_FORCED);
+  if (!supabaseConfigured()) return demo(DEMO_NOTICE_NO_DB);
+  try {
+    const ds = await loadDatasetFromDb(projectId);
+    if (!ds) return { mode: 'live', data: null };
+    const [holidays, all] = await Promise.all([getHolidays(), getAllProjectsForInternal()]);
+    const names = new Map(all.map((p) => [p.id, p.caseNumber ? `${p.caseNumber} ${p.name}` : p.name]));
+    const me = all.find((p) => p.id === projectId);
+    return {
+      mode: 'live',
+      data: {
+        dataset: ds,
+        holidays: toHolidays(holidays),
+        copySources: await liveCopySources(projectId, names),
+        defaultStart: toDateStr(me?.kickoffDate ?? null),
+      },
+    };
+  } catch (e) {
+    if (e instanceof SchedTablesMissingError) return demo(DEMO_NOTICE_NO_TABLE);
     throw e;
   }
 }

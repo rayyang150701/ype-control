@@ -6,6 +6,8 @@
  */
 
 import type { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
+import type { CalendarInput } from '@/lib/schedule-engine';
+import type { PlanDoc, PlanState } from './plan';
 
 export type DateStr = string; // 'YYYY-MM-DD'
 
@@ -52,6 +54,8 @@ export interface ScheduleImportFile {
   exportedAt?: string;
   tasks: ScheduleImportTask[];
   links: ScheduleImportLink[];
+  /** 由「計畫排程」鎖定／另存的版本：當時的計畫內容（工期、相依、限制） */
+  plan?: PlanDoc;
 }
 
 export type ScheduleImportKind = 'baseline' | 'current';
@@ -152,6 +156,8 @@ export interface ReviewSnapshotPhase {
   baselineFinish: DateStr | null;
   currentFinish: DateStr | null;
   delayDays: number | null;
+  /** 其中被前面階段推遲的天數（舊快照沒有這欄） */
+  pushedDays?: number;
   fa: { id: string; category: string; description: string; days: number; taskName: string }[];
   ca: { id: string; description: string; owner: string; dueDate: DateStr | null; status: CorrectiveActionStatus }[];
 }
@@ -184,6 +190,12 @@ export interface ProjectScheduleDataset {
   correctiveActions: CorrectiveAction[];
   /** 新到舊 */
   reviews: ReviewRecord[];
+  /** 計畫排程（規格 P2）；undefined／null＝還沒建立（或資料表尚未建立） */
+  plan?: PlanState | null;
+  /** 目前排程的相依（sched_links，uid 對 uid）；沒有就用開案版本快照的相依 */
+  links?: ScheduleImportLink[];
+  /** 工作日曆（公司假日＋補班）；沒有就用內建國定假日 */
+  calendar?: CalendarInput;
 }
 
 // ─────────────────────────────────────────────

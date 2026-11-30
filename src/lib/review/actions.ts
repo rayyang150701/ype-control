@@ -3,35 +3,24 @@
 /**
  * 專案檢討會／實際進度的寫入（Server Actions）。
  *
- * ── 伺服器端權限檢查 ───────────────────────────────────────
- * 每個寫入函式第一步都呼叫 authorizeEdit()：
- *   1. 從登入時伺服器簽發的 httpOnly cookie 取得登入者 email（src/lib/session.ts）。
- *      cookie 有 HMAC 簽章，瀏覽器的程式讀不到也改不了，無法冒用別人的 email。
- *      沒有 cookie（例如更新前就已登入、或超過 30 天沒使用）→ 請使用者重新登入一次。
- *   2. 用 email 沿用既有 syncCurrentUser() 到 users 表查角色、姓名（角色以資料庫為準）。
- *   3. admin → 全部可改；monitor／guest → 拒絕；
- *      其他角色 → 要是專案的負責 PM（getProjectInfoForReview），名字對得上顯示名稱或 email 帳號名。
- * ───────────────────────────────────────────────────────────────
+ * 伺服器端權限檢查：每個寫入函式第一步都呼叫 authorizeEdit()（src/lib/review/server-auth.ts）：
+ * 以伺服器簽發的 httpOnly 登入 cookie 確認身分、users 表的角色為準；
+ * admin 全部可改，monitor／guest 拒絕，其他角色要是專案負責 PM。
+ * 計畫排程的寫入在 plan-actions.ts（權限另有開關 PLAN_EDIT_POLICY）。
  */
 
-import { revalidatePath } from 'next/cache';
 import { randomUUID } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
-import { createActionItem, getProjectInfoForReview, syncCurrentUser } from '@/lib/actions';
-import { recordAuditLog } from '@/lib/audit';
-import { getSessionEmail, setSessionCookie } from '@/lib/session';
-import type { AuditOperator } from '@/types';
+import { createActionItem } from '@/lib/actions';
 import { buildReviewSnapshot } from './calc';
-import { loadDatasetFromDb, isMissingTableError, supabaseConfigured } from './data';
+import { loadDatasetFromDb } from './data';
 import { todayInTaipei } from './dates';
-import { mergeImportedTasks } from './import';
-import { canEditReviewProject, serverRoleFromDb } from './permissions';
+import { applyFileToTasks, audit, authorizeEdit, fail, loadAllTaskRows, reload, replaceLinks } from './server-auth';
 import type {
   CorrectiveActionStatus,
   ProjectScheduleDataset,
   ReviewActionResult,
   ScheduleImportKind,
-  SchedTask,
 } from './types';
 import {
   parseCorrectiveActionInput,
@@ -41,95 +30,13 @@ import {
   parseTaskName,
 } from './validate';
 
-type Authorized =
-  | { ok: true; operator: AuditOperator; projectName: string }
-  | { ok: false; message: string; needLogin?: boolean };
-
-async function authorizeEdit(projectId: string): Promise<Authorized> {
-  if (!supabaseConfigured()) return { ok: false, message: '尚未設定資料庫連線（展示模式不會寫入資料庫）' };
-  // 身分以伺服器簽發的 httpOnly cookie 為準（src/lib/session.ts），不採信前端傳來的資料
-  const email = getSessionEmail();
-  if (!email) {
-    return { ok: false, needLogin: true, message: '為了確認身分，請重新登入一次後再修改' };
-  }
-  const user = await syncCurrentUser(email);
-  if (!user) return { ok: false, message: '找不到此帳號，無法確認權限' };
-  const role = serverRoleFromDb({ role: user.role, department: user.department });
-  const project = await getProjectInfoForReview(projectId);
-  if (!project) return { ok: false, message: '找不到這個專案' };
-  const allowed = canEditReviewProject(role, project.responsiblePm, { displayName: user.displayName, email });
-  if (!allowed) {
-    const why =
-      role === 'monitor' || role === 'guest'
-        ? '此帳號只能檢視'
-        : `只有本專案負責人（${project.responsiblePm || '未設定'}）或管理者可以修改`;
-    return { ok: false, message: why };
-  }
-  setSessionCookie(email); // 通過驗證 → 延長登入憑證有效期
-  return {
-    ok: true,
-    operator: { name: user.displayName || email, email, role },
-    projectName: project.caseNumber ? `[${project.caseNumber}] ${project.name}` : project.name,
-  };
-}
-
-async function reload(projectId: string, message?: string): Promise<ReviewActionResult> {
-  const ds = await loadDatasetFromDb(projectId);
-  if (!ds) return { success: false, message: '找不到這個專案' };
-  revalidatePath('/project-review');
-  revalidatePath(`/project-review/${projectId}`);
-  return { success: true, data: ds, message };
-}
-
-function fail(e: any, fallback: string): { success: false; message: string } {
-  if (isMissingTableError(e)) return { success: false, message: '排程資料表尚未建立，請先套用 migration' };
-  console.error(`[review] ${fallback}:`, e);
-  return { success: false, message: e?.message || fallback };
-}
-
-async function audit(op: AuditOperator, projectId: string, projectName: string, label: string, summary: string, targetId?: string) {
-  await recordAuditLog({
-    operator: op,
-    actionType: 'OTHER',
-    actionLabel: label,
-    projectId,
-    projectName,
-    targetId,
-    summary,
-  });
-}
-
 // ── 匯入 ─────────────────────────────────────────────
-
-function taskRow(projectId: string, t: SchedTask, by: string | null, nowIso: string) {
-  return {
-    id: t.id,
-    project_id: projectId,
-    source_uid: t.uid,
-    parent_source_uid: t.parentUid,
-    sort: t.sort,
-    wbs: t.wbs,
-    outline_level: t.outlineLevel,
-    is_summary: t.isSummary,
-    name: t.name,
-    duration_days: t.durationDays,
-    owner: t.owner,
-    calc_start: t.start,
-    calc_finish: t.finish,
-    actual_start: t.actualStart,
-    actual_finish: t.actualFinish,
-    forecast_finish: t.forecastFinish,
-    percent: t.percent,
-    archived_at: null,
-    updated_at: nowIso,
-    updated_by: t.updatedBy ?? by,
-  };
-}
 
 /**
  * 匯入 JSON（格式見 src/lib/review/types.ts 的 ScheduleImportFile）。
  * - baseline：建立開案版本（每專案只能一份，之後不可覆蓋）。若專案還沒有目前排程，同時當作目前排程。
  * - current：更新目前排程（合併規則見 src/lib/review/import.ts），並留一份版本紀錄。
+ * - 相依同時寫進 sched_links（資料表還沒建立時略過，相依仍在版本快照裡）。
  */
 export async function importScheduleAction(
   projectId: string,
@@ -145,11 +52,9 @@ export async function importScheduleAction(
   const file = parsed.value;
 
   const supabase = createClient();
-  const nowIso = new Date().toISOString();
   try {
-    const { data: existingRows, error: exErr } = await supabase.from('sched_tasks').select('*').eq('project_id', projectId);
-    if (exErr) throw exErr;
-    const existingActive = (existingRows ?? []).filter((r: any) => !r.archived_at);
+    const existingRows = await loadAllTaskRows(projectId);
+    const existingActive = existingRows.filter((r: any) => !r.archived_at);
 
     if (kind === 'baseline') {
       const { data: hasBase, error: bErr } = await supabase
@@ -176,35 +81,8 @@ export async function importScheduleAction(
     }
 
     // 目前排程：與既有任務合併（含已封存的，同 uid 會復原）
-    const existing = (existingRows ?? []).map((r: any) => ({
-      id: r.id,
-      uid: r.source_uid,
-      parentUid: r.parent_source_uid,
-      sort: r.sort,
-      wbs: r.wbs,
-      name: r.name,
-      outlineLevel: r.outline_level,
-      isSummary: r.is_summary,
-      durationDays: Number(r.duration_days ?? 0),
-      start: r.calc_start,
-      finish: r.calc_finish,
-      actualStart: r.actual_start,
-      actualFinish: r.actual_finish,
-      forecastFinish: r.forecast_finish,
-      percent: Number(r.percent ?? 0),
-      owner: r.owner ?? '',
-      updatedAt: r.updated_at,
-      updatedBy: r.updated_by,
-    })) as SchedTask[];
-    const merged = mergeImportedTasks(file, existing, () => randomUUID());
-    const rows = merged.tasks.map((t) => taskRow(projectId, t, null, nowIso));
-    const { error: upErr } = await supabase.from('sched_tasks').upsert(rows, { onConflict: 'project_id,source_uid' });
-    if (upErr) throw upErr;
-    const removedIds = merged.removed.map((t) => t.id);
-    if (removedIds.length) {
-      const { error } = await supabase.from('sched_tasks').update({ archived_at: nowIso }).in('id', removedIds);
-      if (error) throw error;
-    }
+    const merged = await applyFileToTasks(projectId, file, existingRows, () => randomUUID());
+    await replaceLinks(projectId, file, true);
     if (kind === 'current') {
       const { error } = await supabase.from('sched_versions').insert({
         project_id: projectId,
@@ -217,7 +95,7 @@ export async function importScheduleAction(
       if (error) throw error;
     }
     const label = kind === 'baseline' ? '匯入開案版本' : '匯入目前排程';
-    const msg = `${label}：新增 ${merged.added}、更新 ${merged.updated}${removedIds.length ? `、封存 ${removedIds.length}` : ''} 個任務`;
+    const msg = `${label}：新增 ${merged.added}、更新 ${merged.updated}${merged.archived ? `、封存 ${merged.archived}` : ''} 個任務`;
     await audit(auth.operator, projectId, auth.projectName, label, msg);
     return reload(projectId, msg);
   } catch (e) {

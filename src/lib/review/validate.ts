@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import { isDateStr } from './dates';
+import type { PlanDoc } from './plan';
 import type {
   CorrectiveActionInput,
   DelayReasonInput,
@@ -157,4 +158,78 @@ export function parseTaskName(raw: unknown): ValidationResult<string> {
   if (!name) return { ok: false, errors: ['任務名稱不可空白'] };
   if (name.length > 300) return { ok: false, errors: ['任務名稱最多 300 字'] };
   return { ok: true, value: name };
+}
+
+// ── 計畫排程（規格 P2） ─────────────────────────────────────
+
+const planTaskSchema = z.object({
+  uid: z.number().int().min(1).max(1_000_000_000),
+  key: z.string().trim().min(1).max(64),
+  name: z.string().max(300, '任務名稱最多 300 字'),
+  level: z.number().int().min(1).max(20),
+  duration: z.number().int('工期須為整數工作日').min(0, '工期不可為負').max(3650, '工期太長'),
+  constraintType: z.enum(['ASAP', 'SNET', 'FNET']),
+  constraintDate: dateOrNull,
+  owner: z.string().max(100).default(''),
+  note: z.string().max(1000).default(''),
+});
+
+const planLinkSchema = z.object({
+  pred: z.number().int(),
+  succ: z.number().int(),
+  type: z.enum(['FS', 'SS', 'FF', 'SF']),
+  lag: z.number().int('延後須為整數工作日').min(-3650).max(3650),
+});
+
+const planDocSchema = z.object({
+  format: z.literal('ype-plan'),
+  version: z.literal(1),
+  projectStart: z.string().refine((v) => isDateStr(v), { message: '專案開始日格式須為 YYYY-MM-DD' }),
+  tasks: z.array(planTaskSchema).min(1, '至少要有一個任務').max(1000, '任務最多 1000 列'),
+  links: z.array(planLinkSchema).max(5000),
+  nextUid: z.number().int().min(1),
+  source: z
+    .object({ kind: z.enum(['template', 'copy', 'blank']), label: z.string().max(200) })
+    .optional(),
+});
+
+/** 檢查計畫內容：欄位、uid／key 不重複、層級結構、相依指到存在的任務、限制日期 */
+export function parsePlanDoc(raw: unknown): ValidationResult<PlanDoc> {
+  const r = planDocSchema.safeParse(raw);
+  if (!r.success) return { ok: false, errors: zodErrors(r.error) };
+  const doc = r.data as PlanDoc;
+  const errors: string[] = [];
+  const uids = new Set<number>();
+  const keys = new Set<string>();
+  doc.tasks.forEach((t, i) => {
+    const row = `第 ${i + 1} 列`;
+    if (uids.has(t.uid)) errors.push(`${row}：任務識別碼重複`);
+    if (keys.has(t.key)) errors.push(`${row}：任務代號重複`);
+    uids.add(t.uid);
+    keys.add(t.key);
+    if (!t.name.trim()) errors.push(`${row}：任務名稱不可空白`);
+    const maxLevel = i === 0 ? 1 : doc.tasks[i - 1].level + 1;
+    if (t.level > maxLevel) errors.push(`${row}：層級跳太多（最多比上一列深一層）`);
+    if (t.constraintType !== 'ASAP' && !t.constraintDate) errors.push(`${row}：限制「不早於」要填日期`);
+  });
+  if (doc.nextUid <= Math.max(...uids)) errors.push('nextUid 必須大於所有任務識別碼');
+  const pairs = new Set<string>();
+  for (const l of doc.links) {
+    if (!uids.has(l.pred) || !uids.has(l.succ)) errors.push(`相依 ${l.pred}→${l.succ} 指到不存在的任務`);
+    if (l.pred === l.succ) errors.push('任務不能是自己的前置任務');
+    const k = `${l.pred}-${l.succ}`;
+    if (pairs.has(k)) errors.push(`相依 ${l.pred}→${l.succ} 重複`);
+    pairs.add(k);
+  }
+  if (errors.length) return { ok: false, errors: errors.slice(0, 10) };
+  return { ok: true, value: doc };
+}
+
+/** 另存新版本的原因 */
+export function parseVersionReason(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== 'string') return { ok: false, errors: ['原因格式錯誤'] };
+  const v = raw.trim();
+  if (!v) return { ok: false, errors: ['請填寫另存新版本的原因'] };
+  if (v.length > 500) return { ok: false, errors: ['原因最多 500 字'] };
+  return { ok: true, value: v };
 }

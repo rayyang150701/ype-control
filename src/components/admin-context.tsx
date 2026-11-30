@@ -17,6 +17,12 @@ export interface RolePermissions {
   tasks: ModulePermission;        // 專案待辦
   schedules: ModulePermission;    // 專案行程
   gapAnalysis: ModulePermission;  // 專案 Gap-analysis
+  /**
+   * 專案檢討會（/project-review）。檢視權限與 Gap-analysis 相同（沿用原本的行為）。
+   * canManage＝可以進編輯模式；實際能改哪些專案在伺服器端再依「負責 PM」判斷（src/lib/review/permissions.ts），
+   * 計畫排程另有開關 PLAN_EDIT_POLICY（目前僅管理員）。
+   */
+  projectReview: ModulePermission;
   km: ModulePermission;           // 專案 KM
   map: ModulePermission;          // 專案 MAP
 }
@@ -76,6 +82,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         gapAnalysis: { canView: true, canManage: true },
+        projectReview: { canView: true, canManage: true },
         km: { canView: true, canManage: true },
         map: { canView: true, canManage: true },
       };
@@ -85,6 +92,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         gapAnalysis: { canView: true, canManage: true },
+        projectReview: { canView: true, canManage: true }, // 檢討會：自己負責的專案可填
         km: { canView: true, canManage: true },
         map: { canView: false, canManage: false }, // 專案 MAP: 無法檢視、編輯 (看不到 icon)
       };
@@ -94,6 +102,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
         schedules: { canView: true, canManage: true },  // 專案行程: 完全管理
         gapAnalysis: { canView: true, canManage: false }, // Gap: 僅能檢視
+        projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視（是負責 PM 的專案可填）
         km: { canView: true, canManage: false },        // KM: 僅能檢視
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
       };
@@ -103,6 +112,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
         schedules: { canView: true, canManage: false }, // 專案行程: 僅能檢視
         gapAnalysis: { canView: true, canManage: false }, // Gap: 僅能檢視
+        projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視
         km: { canView: true, canManage: false },        // KM: 僅能檢視
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
       };
@@ -113,6 +123,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
         schedules: { canView: false, canManage: false }, // 專案行程: 無法檢視、編輯 (看不到 icon)
         gapAnalysis: { canView: false, canManage: false }, // Gap: 無法檢視、編輯 (看不到 icon)
+        projectReview: { canView: false, canManage: false }, // 檢討會：無法檢視
         km: { canView: false, canManage: false },        // KM: 無法檢視、編輯 (看不到 icon)
         map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
       };

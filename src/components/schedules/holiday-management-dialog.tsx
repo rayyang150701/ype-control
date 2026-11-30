@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { CalendarDays, Plus, Trash2, Edit, Zap, Check, CalendarRange } from 'lucide-react';
 import { Holiday } from '@/types/businessTrip';
 import { saveHoliday, saveHolidaysBatch, deleteHoliday } from '@/lib/actions';
-import { formatDate } from '@/lib/calendar-helper';
+import { formatDate, isMakeupWorkday } from '@/lib/calendar-helper';
 import { useToast } from '@/hooks/use-toast';
 
 interface HolidayManagementDialogProps {
@@ -32,6 +32,7 @@ export const HOLIDAY_PRESET_CATEGORIES = [
   '廠區歲修',
   '颱風假',
   '其他放假',
+  '補班', // 這天上班（例如週六補班）：行事曆標成上班日，計畫排程也算工作日
 ];
 
 const COMMON_TAIWAN_HOLIDAY_TEMPLATES = [
@@ -550,14 +551,24 @@ export function HolidayManagementDialog({
                       {groupedByYear[year].map((holiday) => (
                         <div
                           key={holiday.id}
-                          className="flex items-center justify-between px-3 py-2 bg-red-50/50 border border-red-100 rounded-lg group text-xs hover:bg-red-50 transition"
+                          className={`flex items-center justify-between px-3 py-2 rounded-lg group text-xs transition ${
+                            isMakeupWorkday(holiday)
+                              ? 'bg-sky-50/70 border border-sky-200 hover:bg-sky-50'
+                              : 'bg-red-50/50 border border-red-100 hover:bg-red-50'
+                          }`}
                         >
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-mono text-gray-600 shrink-0">{holiday.date}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 bg-red-600 text-white rounded font-bold shrink-0 shadow-xs">
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 text-white rounded font-bold shrink-0 shadow-xs ${
+                                isMakeupWorkday(holiday) ? 'bg-sky-600' : 'bg-red-600'
+                              }`}
+                            >
                               {holiday.category || (holiday.isStatutory ? '國定假日' : '放假')}
                             </span>
-                            <span className="font-semibold text-red-700 truncate">{holiday.name}</span>
+                            <span className={`font-semibold truncate ${isMakeupWorkday(holiday) ? 'text-sky-800' : 'text-red-700'}`}>
+                              {holiday.name}
+                            </span>
                           </div>
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0">
                             <button

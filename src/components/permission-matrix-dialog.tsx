@@ -11,6 +11,24 @@ import {
 import { ShieldCheck, Info, CheckCircle2, Eye, EyeOff, User } from 'lucide-react';
 import { useAdmin, NormalizedRole } from '@/components/admin-context';
 import { Badge } from '@/components/ui/badge';
+import { PLAN_EDIT_POLICY, planEditPolicyText } from '@/lib/review/permissions';
+
+type MatrixCell = { type: 'view' | 'manage' | 'none' | 'partial'; text: string };
+
+/** 計畫排程：依 PLAN_EDIT_POLICY 顯示（改開關後這裡自動跟著變） */
+function planMatrixRow(): Record<NormalizedRole, MatrixCell> {
+  const adminOnly = PLAN_EDIT_POLICY === 'admin-only';
+  const internal: MatrixCell = adminOnly
+    ? { type: 'partial', text: `僅能檢視\n(${planEditPolicyText()})` }
+    : { type: 'manage', text: '自己負責的專案\n完全管理' };
+  return {
+    guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+    monitor: { type: 'view', text: '僅能檢視' },
+    execution: internal,
+    management: internal,
+    admin: { type: 'manage', text: '完全管理' },
+  };
+}
 
 interface PermissionMatrixDialogProps {
   isOpen: boolean;
@@ -30,7 +48,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
   ];
 
   // 模組權限矩陣列定義（完全符合權限管制表）
-  const matrixRows = [
+  const matrixRows: { category: string; note?: string; permissions: Record<NormalizedRole, MatrixCell> }[] = [
     {
       category: '燁輝進度管制表',
       permissions: {
@@ -70,6 +88,22 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
         management: { type: 'manage', text: '完全管理' },
         admin: { type: 'manage', text: '完全管理' },
       },
+    },
+    {
+      category: '專案檢討會',
+      note: '檢討頁、實際進度、F/A、C/A',
+      permissions: {
+        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        monitor: { type: 'view', text: '僅能檢視' },
+        execution: { type: 'view', text: '僅能檢視\n(負責的專案可填寫)' },
+        management: { type: 'manage', text: '自己負責的專案\n完全管理' },
+        admin: { type: 'manage', text: '完全管理' },
+      },
+    },
+    {
+      category: '專案檢討會－計畫排程',
+      note: '建立／修改排程、鎖定開案版本、另存新版本',
+      permissions: planMatrixRow(),
     },
     {
       category: '專案 KM',
@@ -209,6 +243,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
                   {/* 模組名稱欄位 */}
                   <td className="py-3 px-3 border-r border-slate-300 font-bold text-slate-800 text-left bg-slate-50/50 whitespace-nowrap">
                     {row.category}
+                    {row.note && <div className="mt-0.5 text-[10px] font-normal text-slate-500 whitespace-normal">{row.note}</div>}
                   </td>
                   {/* 5 大角色權限 */}
                   {columns.map((col) => {
@@ -224,6 +259,8 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
                       textClass = 'text-red-600 font-semibold leading-tight';
                     } else if (perm.type === 'view') {
                       textClass = 'text-slate-800';
+                    } else if (perm.type === 'partial') {
+                      textClass = 'text-amber-700 font-semibold leading-tight';
                     }
 
                     return (

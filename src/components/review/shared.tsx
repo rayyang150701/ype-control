@@ -31,16 +31,16 @@ export function ModeBanner({ mode, notice }: { mode: ReviewDataMode; notice?: st
   );
 }
 
-/** 沿用 gapAnalysis 檢視權限；展示模式（虛構資料）不擋 */
+/** 專案檢討會的檢視權限（與 Gap-analysis 相同，見 admin-context 的 projectReview）；展示模式（虛構資料）不擋 */
 export function ReviewViewGate({ mode, children }: { mode: ReviewDataMode; children: React.ReactNode }) {
   const { permissions, isLoaded } = useAdmin();
   if (mode === 'demo') return <>{children}</>;
   if (!isLoaded) return <div className="py-12 text-center text-muted-foreground">載入中…</div>;
-  if (!permissions.gapAnalysis.canView) {
+  if (!permissions.projectReview.canView) {
     return (
       <div className="py-16 text-center text-slate-600">
         <p className="font-semibold">此帳號沒有檢視「專案檢討會」的權限</p>
-        <p className="mt-1 text-sm">請登入有 Gap Analysis 檢視權限的帳號。</p>
+        <p className="mt-1 text-sm">請登入有「專案檢討會」檢視權限的帳號（見權限管制表）。</p>
       </div>
     );
   }

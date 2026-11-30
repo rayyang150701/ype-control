@@ -115,7 +115,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
                     <td className="px-3 py-2 text-slate-600">{fmtDate(s.lastReviewDate)}</td>
                   </>
                 ) : (
-                  <td colSpan={6} className="px-3 py-2 text-slate-400">尚未匯入排程</td>
+                  <td colSpan={6} className="px-3 py-2 text-slate-400">尚未建立排程</td>
                 )}
                 <td className="whitespace-nowrap px-3 py-2 text-right print:hidden">
                   <Link href={withDemo(`/project-review/${ds.project.id}`, mode)} className="text-xs text-blue-700 hover:underline">
@@ -203,6 +203,19 @@ function MainReason({ s }: { s: ProjectSummary }) {
 }
 
 function ChangeNote({ s }: { s: ProjectSummary }) {
+  return (
+    <>
+      {s.latePhase && (
+        <div className="text-[11px] text-slate-500" title="延誤最多的階段">
+          最慢：{s.latePhase.name} +{s.latePhase.delayDays}
+        </div>
+      )}
+      <ForecastMoved s={s} />
+    </>
+  );
+}
+
+function ForecastMoved({ s }: { s: ProjectSummary }) {
   if (s.forecastMovedDays === null || s.forecastMovedDays === 0) return null;
   return (
     <div className={`text-[11px] font-semibold ${s.forecastMovedDays > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
