@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Edit, Trash2, CalendarOff, Users } from 'lucide-react';
 import { BusinessTrip, TRIP_CATEGORIES, Holiday } from '@/types/businessTrip';
-import { isTripReportOverdue, isTripReported, findHoliday, isYiehPhuiTrip } from '@/lib/calendar-helper';
+import { isTripReportOverdue, isTripReported, findDayOff, findMakeupWorkday, isYiehPhuiTrip } from '@/lib/calendar-helper';
 
 interface ScheduleListViewProps {
   trips: BusinessTrip[];
@@ -105,7 +105,8 @@ export function ScheduleListView({
       {groups.map((group) => {
         const [y, m, d] = group.dateKey.split('-');
         const groupDate = new Date(Number(y), Number(m) - 1, Number(d));
-        const holiday = findHoliday(groupDate, holidays);
+        const holiday = findDayOff(groupDate, holidays); // 補班日不算放假
+        const makeup = findMakeupWorkday(groupDate, holidays);
 
         return (
           <div key={group.dateKey}>
@@ -119,6 +120,9 @@ export function ScheduleListView({
                 {group.dateLabel}
               </span>
               <span className="text-xs text-gray-500 font-medium">{group.weekday}</span>
+              {makeup && (
+                <span className="text-xs px-2 py-0.5 bg-sky-100 text-sky-700 rounded font-medium">補班：{makeup.name}</span>
+              )}
               {holiday && (
                 <span className="text-xs px-2 py-0.5 bg-red-100 text-red-600 rounded font-medium">
                   {holiday.name}

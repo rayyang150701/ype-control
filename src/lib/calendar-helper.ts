@@ -332,10 +332,28 @@ export const generateGoogleCalendarUrl = (
 };
 
 /**
- * 查詢指定日期是否為國定假日或自訂假日
+ * 查詢指定日期是否為國定假日或自訂假日（含「補班」紀錄；要分辨放假或上班請用 findDayOff／findMakeupWorkday）
  */
 export const findHoliday = (date: Date | string, holidays: Holiday[] = []): Holiday | undefined => {
   return holidays.find((h) => isSameDay(date, h.date));
+};
+
+/** 假日資料裡代表「這天要上班」的類別（例如週六補班）；計畫排程的工作日曆也用這個判斷 */
+export const MAKEUP_WORKDAY_CATEGORY = '補班';
+
+export const isMakeupWorkday = (h?: Pick<Holiday, 'category'> | null): boolean =>
+  (h?.category || '').trim() === MAKEUP_WORKDAY_CATEGORY;
+
+/** 這天放假（補班日不算放假） */
+export const findDayOff = (date: Date | string, holidays: Holiday[] = []): Holiday | undefined => {
+  const h = findHoliday(date, holidays);
+  return h && !isMakeupWorkday(h) ? h : undefined;
+};
+
+/** 這天是補班日（要上班） */
+export const findMakeupWorkday = (date: Date | string, holidays: Holiday[] = []): Holiday | undefined => {
+  const h = findHoliday(date, holidays);
+  return h && isMakeupWorkday(h) ? h : undefined;
 };
 
 /**

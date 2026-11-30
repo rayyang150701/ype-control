@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Settings, Printer, AlertTriangle, CalendarDays } from 'lucide-react';
 import { BusinessTrip, TRIP_CATEGORIES, WeekInfo, Holiday } from '@/types/businessTrip';
-import { getWeekDays, getDayName, isSameDay, formatWeekChinese, isTripReportOverdue, isTripReported, findHoliday, getCurrentWeek, isYiehPhuiTrip } from '@/lib/calendar-helper';
+import { getWeekDays, getDayName, isSameDay, formatWeekChinese, isTripReportOverdue, isTripReported, findDayOff, findMakeupWorkday, getCurrentWeek, isYiehPhuiTrip } from '@/lib/calendar-helper';
 
 interface DisplaySettings {
   showCustomer: boolean;
@@ -316,7 +316,8 @@ export function WeekView({
       <div className="border-b bg-gray-50/70 print:bg-slate-100/90">
         <div className={`grid ${gridCols}`}>
           {days.map((date, index) => {
-            const holiday = findHoliday(date, holidays);
+            const holiday = findDayOff(date, holidays); // 補班日不算放假
+            const makeup = findMakeupWorkday(date, holidays);
             const isTodayDate = isToday(date);
             return (
               <div
@@ -348,6 +349,14 @@ export function WeekView({
                 >
                   {date.getMonth() + 1}/{date.getDate()}
                 </div>
+                {makeup && (
+                  <div className="flex flex-col items-center justify-center gap-0.5 mt-0.5" title="補班日（上班）">
+                    <span className="inline-block px-1.5 py-0.2 text-[10px] font-bold bg-sky-600 text-white rounded shadow-xs print:bg-sky-600 print:text-white">
+                      補班
+                    </span>
+                    <span className="text-[11px] print:text-[9px] text-sky-700 font-semibold truncate max-w-full">{makeup.name}</span>
+                  </div>
+                )}
                 {holiday && (
                   <div className="flex flex-col items-center justify-center gap-0.5 mt-0.5">
                     <span className="inline-block px-1.5 py-0.2 text-[10px] font-bold bg-red-600 text-white rounded shadow-xs print:bg-red-600 print:text-white">
@@ -369,7 +378,8 @@ export function WeekView({
         {days.map((date, index) => {
           const dayTrips = getTripsForDate(date);
           const isTodayDate = isToday(date);
-          const holiday = findHoliday(date, holidays);
+          const holiday = findDayOff(date, holidays); // 補班日不算放假
+            const makeup = findMakeupWorkday(date, holidays);
 
           return (
             <div
@@ -399,6 +409,14 @@ export function WeekView({
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
+
+              {/* 補班日提示（上班日） */}
+              {makeup && (
+                <div className="mb-2 p-1.5 bg-sky-50 border border-sky-200 rounded-lg text-center text-xs text-sky-800 font-medium flex items-center justify-center gap-1.5 shadow-xs">
+                  <span className="px-1.5 py-0.5 bg-sky-600 text-white text-[10px] font-bold rounded shrink-0">補班</span>
+                  <span className="font-semibold truncate">{makeup.name}（上班）</span>
+                </div>
+              )}
 
               {/* 節假日提示卡片 */}
               {holiday && (

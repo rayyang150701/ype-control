@@ -14,12 +14,12 @@ import {
   type ScheduleResult,
   type TaskInput,
 } from '@/lib/schedule-engine';
+import { MAKEUP_WORKDAY_CATEGORY } from '@/lib/calendar-helper';
 import { isDateStr } from './dates';
 import { isSummaryAt, parentIndex, wbsNumbers, type PlanDoc } from './plan';
 import type { DateStr, ScheduleImportFile, ScheduleImportKind } from './types';
 
-/** 假日資料裡代表「這天要上班」的類別 */
-export const MAKEUP_WORKDAY_CATEGORY = '補班';
+export { MAKEUP_WORKDAY_CATEGORY };
 
 export interface CalendarHoliday {
   date: string;

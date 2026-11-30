@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Settings, AlertTriangle, CalendarDays } from 'lucide-react';
 import { BusinessTrip, TRIP_CATEGORIES, Holiday } from '@/types/businessTrip';
-import { getMonthDays, isSameDay, isTripReportOverdue, isTripReported, findHoliday, isYiehPhuiTrip } from '@/lib/calendar-helper';
+import { getMonthDays, isSameDay, isTripReportOverdue, isTripReported, findDayOff, findMakeupWorkday, isYiehPhuiTrip } from '@/lib/calendar-helper';
 
 interface DisplaySettings {
   showCustomer: boolean;
@@ -255,7 +255,9 @@ export function MonthView({
           const dayTrips = getTripsForDate(date);
           const isInCurrentMonth = isCurrentMonth(date);
           const isTodayDate = isToday(date);
-          const holiday = findHoliday(date, holidays);
+          // 補班日是上班日：不畫成放假，另外標「補班」
+          const holiday = findDayOff(date, holidays);
+          const makeup = findMakeupWorkday(date, holidays);
 
           return (
             <div
@@ -286,6 +288,12 @@ export function MonthView({
                   >
                     {date.getDate()}
                   </span>
+                  {makeup && isInCurrentMonth && (
+                    <div className="flex items-center gap-1 max-w-[130px] truncate" title="補班日（上班）">
+                      <span className="text-[10px] px-1.5 py-0.2 bg-sky-600 text-white rounded font-bold shrink-0">補班</span>
+                      <span className="text-[11px] text-sky-700 font-semibold truncate">{makeup.name}</span>
+                    </div>
+                  )}
                   {holiday && isInCurrentMonth && (
                     <div className="flex items-center gap-1 max-w-[130px] truncate">
                       <span className="text-[10px] px-1.5 py-0.2 bg-red-600 text-white rounded font-bold shrink-0">
