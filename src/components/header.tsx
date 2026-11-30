@@ -364,22 +364,7 @@ export function Header() {
             </Link>
           )}
 
-          {/* 4. 專案-Gap Analysis - 訪客無法檢視（看不到 icon）；Monitor/Execution/Management/Admin 開放 */}
-          {permissions.gapAnalysis.canView && (
-            <Link
-              href="/project-variance"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/project-variance')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>📊 專案-Gap Analysis</span>
-            </Link>
-          )}
-
-          {/* 4-1. 專案檢討會 - 權限見權限管制表「專案檢討會」（檢視同 Gap Analysis） */}
+          {/* 4. 專案檢討會（取代原本的「專案-Gap Analysis」，2026-11-30）- 權限見權限管制表「專案檢討會」 */}
           {permissions.projectReview.canView && (
             <Link
               href="/project-review"
@@ -433,8 +418,6 @@ export function Header() {
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
             : pathname.startsWith('/km')
             ? '📚 專案-KM：跨專案關鍵文件、教育訓練教材與驗收資料即時檢索'
-            : pathname.startsWith('/project-variance')
-            ? '📊 專案-Gap Analysis：四大階段預定規劃期程 vs 待辦事項實際進度比較'
             : pathname.startsWith('/project-review')
             ? '🗓️ 專案檢討會：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/pm-learning')

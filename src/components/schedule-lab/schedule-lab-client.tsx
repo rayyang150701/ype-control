@@ -71,7 +71,7 @@ export function ScheduleLabClient({ cases }: { cases: CaseIndexItem[] }) {
   if (!isLoaded) {
     return <div className="py-12 text-center text-sm text-muted-foreground">載入中…</div>;
   }
-  if (!permissions.gapAnalysis.canView) {
+  if (!permissions.projectReview.canView) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-4">
         <div className="flex w-full max-w-md flex-col items-center rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-md">
@@ -80,7 +80,7 @@ export function ScheduleLabClient({ cases }: { cases: CaseIndexItem[] }) {
           </div>
           <h2 className="mb-1.5 text-lg font-bold text-slate-900">無權限檢視此頁面</h2>
           <p className="mb-5 text-xs leading-relaxed text-slate-500">
-            「排程引擎試算」和「專案-Gap Analysis」使用相同權限，請先登入具備存取權限的帳號。
+            「排程引擎試算」和「專案檢討會」使用相同的檢視權限，請先登入具備存取權限的帳號。
           </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setIsLoginDialogOpen(true)}>

@@ -80,16 +80,6 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       },
     },
     {
-      category: '專案 Gap-analysis',
-      permissions: {
-        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'view', text: '僅能檢視' },
-        execution: { type: 'view', text: '僅能檢視' },
-        management: { type: 'manage', text: '完全管理' },
-        admin: { type: 'manage', text: '完全管理' },
-      },
-    },
-    {
       category: '專案檢討會',
       note: '檢討頁、實際進度、F/A、C/A',
       permissions: {
@@ -323,7 +313,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
           </div>
           <ul className="list-disc list-inside space-y-0.5 text-amber-800/90 pl-1">
             <li><strong>Admin (管理者)</strong>：admin@emmt.com.tw、jamesyang@emmt.com.tw（唯一具備專案 MAP 與系統後台權限）</li>
-            <li><strong>Management (億威 PM)</strong>：Winona、Albee、Bella、Gary（負責專案待辦、行程、Gap、KM 治理）</li>
+            <li><strong>Management (億威 PM)</strong>：Winona、Albee、Bella、Gary（負責專案待辦、行程、專案檢討會、KM 治理）</li>
             <li><strong>Execution (億威各部門)</strong>：潘科南、蔡孟廷、張家豪、阿貴、Billy、Willy（負責專案行程執行）</li>
             <li><strong>Monitor (燁輝/其他)</strong>：燁輝 TPM 窗口群（胡春如、許家豪、賴冠廷等）與外部合作夥伴（朱部長等）</li>
             <li><strong>Guest (訪客)</strong>：未登入之公用訪客或外部訪客（僅能檢視管制表與專案待辦）</li>
