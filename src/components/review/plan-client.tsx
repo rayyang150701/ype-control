@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  CopyPlus,
   IndentDecrease,
   IndentIncrease,
   ListPlus,
@@ -29,6 +30,7 @@ import {
   canOutdent,
   copyPlan,
   deleteTask,
+  duplicateBlock,
   ensureFreshKeys,
   indentTask,
   insertTask,
@@ -50,7 +52,7 @@ import {
 } from '@/lib/review/plan';
 import { lockPlanBaselineAction, publishPlanVersionAction, savePlanDraftAction } from '@/lib/review/plan-actions';
 import { actualsFromTasks, calendarFromHolidays, runPlan, type CalendarHoliday, type PlanRowResult } from '@/lib/review/plan-engine';
-import { PLAN_TEMPLATES } from '@/lib/review/templates';
+import { CUSTOM_DEV_TEMPLATE_ID, DEFAULT_PLAN_TEMPLATE_ID, findPlanTemplate } from '@/lib/review/templates';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode, ScheduleImportFile } from '@/lib/review/types';
 import { PlanGantt } from './plan-gantt';
 import { ProjectTabs } from './project-tabs';
@@ -207,7 +209,11 @@ function CreatePanel({
   const hasCurrent = ds.tasks.length > 0;
   const [kind, setKind] = useState<CreateKind>(hasCurrent ? 'current' : 'template');
   const [start, setStart] = useState<string>(defaultStart ?? today);
-  const [tplId, setTplId] = useState(PLAN_TEMPLATES[0]?.id ?? '');
+  const [customDev, setCustomDev] = useState(false);
+  const [tplOptions, setTplOptions] = useState<string[]>([]);
+  const [lines, setLines] = useState(1);
+  const [lineLabel, setLineLabel] = useState('產線');
+  const tpl = findPlanTemplate(customDev ? CUSTOM_DEV_TEMPLATE_ID : DEFAULT_PLAN_TEMPLATE_ID);
   const [srcId, setSrcId] = useState(copySources[0]?.projectId ?? '');
   const [error, setError] = useState<string | null>(null);
 
@@ -229,9 +235,9 @@ function CreatePanel({
     try {
       let doc: PlanDoc;
       if (kind === 'template') {
-        const tpl = PLAN_TEMPLATES.find((t) => t.id === tplId);
-        if (!tpl) return setError('請選範本');
-        doc = planFromTemplate(tpl, start);
+        if (!tpl) return setError('找不到範本');
+        if (!Number.isInteger(lines) || lines < 1 || lines > 50) return setError('產線／廠區數請填 1～50');
+        doc = planFromTemplate(tpl, start, { options: tplOptions, lines, lineLabel });
       } else if (kind === 'copy') {
         const src = copySources.find((s) => s.projectId === srcId);
         if (!src) return setError('請選要複製的專案');
@@ -277,14 +283,7 @@ function CreatePanel({
         {opt(
           'template',
           '從公司標準範本建立',
-          '第一版以範本為主。',
-          <select className={inputCls} value={tplId} onChange={(e) => setTplId(e.target.value)} aria-label="範本">
-            {PLAN_TEMPLATES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>,
+          '預設 A 設備導入型；含客製開發／AI 改用 B 開發整合型。',
         )}
         {opt(
           'copy',
@@ -301,11 +300,47 @@ function CreatePanel({
         )}
         {opt('blank', '空白開始', '只有一列「專案開案」，自己一列一列加。')}
       </div>
-      {kind === 'template' && (
-        <p className="mt-2 text-xs text-amber-700">
-          {PLAN_TEMPLATES.find((t) => t.id === tplId)?.description}
-          {PLAN_TEMPLATES.find((t) => t.id === tplId)?.provisional && '（範本內容暫定，定案後會更新）'}
-        </p>
+      {kind === 'template' && tpl && (
+        <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm">
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={customDev} onChange={(e) => setCustomDev(e.target.checked)} />
+              <span>含客製開發／AI（改用 B 開發整合型）</span>
+            </label>
+            {(tpl.options ?? []).map((o) => (
+              <label key={o.id} className="flex items-center gap-1.5" title={o.description}>
+                <input
+                  type="checkbox"
+                  checked={tplOptions.includes(o.id)}
+                  onChange={(e) => setTplOptions((cur) => (e.target.checked ? [...cur, o.id] : cur.filter((x) => x !== o.id)))}
+                />
+                <span>{o.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>每條</span>
+            <select className={inputCls + ' w-24'} value={lineLabel} onChange={(e) => setLineLabel(e.target.value)} aria-label="產線或廠區">
+              <option value="產線">產線</option>
+              <option value="廠區">廠區</option>
+            </select>
+            <span>各自一段「安裝 → 測試 → 驗證 → 驗收」，共</span>
+            <input
+              type="number"
+              min={1}
+              max={50}
+              className={inputCls + ' w-20'}
+              value={lines}
+              onChange={(e) => setLines(Number(e.target.value))}
+              aria-label="產線或廠區數"
+            />
+            <span>{lineLabel}（之後也可以在表格按「複製此區塊」再加）</span>
+          </div>
+          <p className="text-xs text-slate-600">
+            <b>{tpl.name}</b>：{tpl.description}
+            {tpl.typicalDays && `（不含 POC、一條${lineLabel}時約 ${tpl.typicalDays} 個工作天）`}。工期是過去專案的中位數，備註欄有參考範圍。
+          </p>
+        </div>
       )}
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="text-sm">
@@ -596,7 +631,7 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
                 <th className="w-40 px-1.5">限制</th>
                 <th className="w-24 px-1.5">負責人</th>
                 <th className="min-w-[120px] px-1.5">備註</th>
-                {canEdit && <th className="w-40 px-1.5 print:hidden">操作</th>}
+                {canEdit && <th className="w-44 px-1.5 print:hidden">操作</th>}
               </tr>
             </thead>
             <tbody>
@@ -747,6 +782,13 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
                         </IconBtn>
                         <IconBtn title="降級（變成上一列的子任務）" disabled={busy || !canIndent(tasks, i)} onClick={() => apply(indentTask(doc, i))}>
                           <IndentIncrease className="h-4 w-4" />
+                        </IconBtn>
+                        <IconBtn
+                          title="複製此區塊（例如再加一條產線，前置與後續任務會一起接上）"
+                          disabled={busy}
+                          onClick={() => apply(duplicateBlock(doc, i))}
+                        >
+                          <CopyPlus className="h-4 w-4" />
                         </IconBtn>
                         <IconBtn title="上移" disabled={busy || !canMoveUp(tasks, i)} onClick={() => apply(moveTaskUp(doc, i))}>
                           <ArrowUp className="h-4 w-4" />

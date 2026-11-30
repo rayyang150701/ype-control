@@ -88,6 +88,8 @@ export interface ProjectSummary {
   delayDays: number | null;
   mainReason: { category: string; description: string; days: number } | null;
   maxDelayTask: { name: string; delayDays: number } | null;
+  /** 延誤最多的階段（多產線時看得出是哪一條產線）；沒有延誤＝null */
+  latePhase: { name: string; delayDays: number } | null;
   needsUpdateCount: number;
   openCaCount: number;
   lastReviewDate: DateStr | null;
@@ -280,6 +282,10 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
     .filter((r) => (r.delayDays ?? 0) > 0)
     .sort((a, b) => (b.delayDays ?? 0) - (a.delayDays ?? 0))[0];
 
+  const latePhase = phases
+    .filter((p) => (p.row.delayDays ?? 0) > 0)
+    .sort((a, b) => (b.row.delayDays ?? 0) - (a.row.delayDays ?? 0))[0];
+
   const summary: ProjectSummary = {
     hasBaseline: !!ds.baseline,
     hasSchedule: rows.length > 0,
@@ -289,6 +295,7 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
     delayDays,
     mainReason: allFa[0] ? { category: allFa[0].category, description: allFa[0].description, days: allFa[0].days } : null,
     maxDelayTask: maxDelayLeaf ? { name: maxDelayLeaf.task.name, delayDays: maxDelayLeaf.delayDays! } : null,
+    latePhase: latePhase ? { name: latePhase.row.task.name, delayDays: latePhase.row.delayDays! } : null,
     needsUpdateCount: rows.filter((r) => r.needsUpdate).length,
     openCaCount: ds.correctiveActions.filter((c) => c.status === 'open' || c.status === 'in_progress').length,
     lastReviewDate: lastReview?.reviewDate ?? null,

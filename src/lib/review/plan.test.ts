@@ -6,6 +6,7 @@ import {
   blankPlan,
   copyPlan,
   deleteTask,
+  duplicateBlock,
   ensureFreshKeys,
   indentTask,
   insertTask,
@@ -23,12 +24,30 @@ import {
 } from './plan';
 import { calendarFromHolidays, planToImportFile, runPlan } from './plan-engine';
 import { canEditPlan } from './permissions';
-import { PLAN_TEMPLATES } from './templates';
+import { PLAN_TEMPLATES, findPlanTemplate, type PlanTemplate } from './templates';
 import { parsePlanDoc } from './validate';
 
 const START = '2026-12-01'; // 週二
 const NO_HOLIDAY = calendarFromHolidays([]);
-const tpl = () => planFromTemplate(PLAN_TEMPLATES[0], START);
+/** 測試用的小範本（和公司範本分開，公司範本改版不影響這些引擎測試） */
+const TEST_TEMPLATE: PlanTemplate = {
+  id: 'test',
+  name: '測試範本',
+  description: '',
+  tasks: [
+    { key: 'start', name: '專案開案', level: 1, duration: 0 },
+    { key: 'contract', name: '簽呈／合約', level: 1, duration: 10, after: ['start'] },
+    { key: 'design', name: '設計', level: 1, duration: 0 },
+    { key: 'sw', name: '軟體設計', level: 2, duration: 20, after: ['contract'] },
+    { key: 'hw', name: '硬體設計', level: 2, duration: 15, after: ['contract'] },
+    { key: 'prep', name: '備料', level: 1, duration: 30, after: ['hw'] },
+    { key: 'install', name: '安裝', level: 1, duration: 15, after: ['prep'] },
+    { key: 'verify', name: '驗證', level: 1, duration: 20, after: ['install', 'sw'] },
+    { key: 'train', name: '教育訓練', level: 1, duration: 5, after: ['verify'] },
+    { key: 'accept', name: '驗收', level: 1, duration: 5, after: ['train'] },
+  ],
+};
+const tpl = () => planFromTemplate(TEST_TEMPLATE, START);
 const ok = (doc: PlanDoc, cal = NO_HOLIDAY) => {
   const r = runPlan(doc, cal);
   if (!r.ok) throw new Error(r.message);
@@ -37,7 +56,7 @@ const ok = (doc: PlanDoc, cal = NO_HOLIDAY) => {
 const row = (doc: PlanDoc, name: string) => doc.tasks.findIndex((t) => t.name === name);
 
 describe('從範本建立', () => {
-  it('暫定範本：第一層就是檢討頁的階段，日期由引擎推算', () => {
+  it('第一層就是檢討頁的階段，日期由引擎推算', () => {
     const doc = tpl();
     expect(doc.tasks.filter((t) => t.level === 1).map((t) => t.name)).toEqual([
       '專案開案',
@@ -268,5 +287,103 @@ describe('計畫排程權限開關', () => {
     expect(canEditPlan('management', '人員 A', me, 'responsible-pm')).toBe(true);
     expect(canEditPlan('management', '人員 B', me, 'responsible-pm')).toBe(false);
     expect(canEditPlan('monitor', '人員 A', me, 'responsible-pm')).toBe(false);
+  });
+});
+
+describe('公司標準範本（定案版）', () => {
+  const A = findPlanTemplate('equipment')!;
+  const B = findPlanTemplate('development')!;
+  const names = (doc: PlanDoc) => doc.tasks.filter((t) => t.level === 1).map((t) => t.name);
+  const predNames = (doc: PlanDoc, name: string) => {
+    const t = doc.tasks.find((x) => x.name === name)!;
+    return doc.links.filter((l) => l.succ === t.uid).map((l) => doc.tasks.find((x) => x.uid === l.pred)!.name);
+  };
+
+  it('A 型：不含 POC、一條產線＝147 個工作天；B 型＝274（同軌道 A 的定案說明）', () => {
+    const a = planFromTemplate(A, START);
+    expect(names(a)).toEqual(['專案開案', '簽呈／合約／訂單', '備料階段', '施工與驗收階段', '教材／操作手冊製作', '教育訓練']);
+    expect(parsePlanDoc(a).ok).toBe(true);
+    const ra = ok(a);
+    expect(ra.projectFinish).toBe('2027-06-23'); // 12/01 起第 147 個工作天
+    const b = planFromTemplate(B, START);
+    expect(parsePlanDoc(b).ok).toBe(true);
+    expect(ok(b).projectFinish).toBe('2027-12-17'); // 第 274 個工作天
+    // 參考範圍放在備註
+    expect(a.tasks.find((t) => t.name === '物料齊料')!.note).toBe('參考 24–56 天');
+  });
+
+  it('POC：沒勾 → 簽呈接開案；勾了 → 簽呈接 POC 階段', () => {
+    const no = planFromTemplate(A, START);
+    expect(no.tasks.some((t) => t.name.startsWith('POC'))).toBe(false);
+    expect(predNames(no, '簽呈／合約／訂單')).toEqual(['專案開案']);
+    const yes = planFromTemplate(A, START, { options: ['poc'] });
+    expect(yes.tasks.filter((t) => t.name.startsWith('POC')).length).toBe(6);
+    expect(predNames(yes, '簽呈／合約／訂單')).toEqual(['POC 驗證階段']);
+    expect(ok(yes).projectFinish > ok(no).projectFinish).toBe(true);
+    // B 型沒勾 POC：簽呈接評估階段
+    expect(predNames(planFromTemplate(B, START), '簽呈／合約')).toEqual(['評估階段']);
+  });
+
+  it('多產線：每條產線各自一張階段卡（安裝～驗收），教材等全部產線驗收完', () => {
+    const doc = planFromTemplate(A, START, { lines: 3 });
+    expect(names(doc)).toEqual([
+      '專案開案',
+      '簽呈／合約／訂單',
+      '備料階段',
+      '產線 1：施工與驗收階段',
+      '產線 2：施工與驗收階段',
+      '產線 3：施工與驗收階段',
+      '教材／操作手冊製作',
+      '教育訓練',
+    ]);
+    expect(doc.tasks.filter((t) => t.name === '專案驗收').length).toBe(3);
+    expect(predNames(doc, '教材／操作手冊製作').sort()).toEqual([
+      '產線 1：施工與驗收階段',
+      '產線 2：施工與驗收階段',
+      '產線 3：施工與驗收階段',
+    ]);
+    // 每條產線都接在備料後面
+    for (const n of [1, 2, 3]) expect(predNames(doc, `產線 ${n}：施工與驗收階段`)).toEqual(['備料階段']);
+    expect(new Set(doc.tasks.map((t) => t.key)).size).toBe(doc.tasks.length);
+    expect(parsePlanDoc(doc).ok).toBe(true);
+    // 產線 2 的驗證拉長 → 教材跟著延後
+    let slow = doc;
+    const verify2 = slow.tasks.filter((t) => t.name === '驗證')[1];
+    slow = updateTask(slow, verify2.uid, { duration: 50 });
+    const r1 = ok(doc);
+    const r2 = ok(slow);
+    const manualRow = doc.tasks.findIndex((t) => t.name === '教材／操作手冊製作');
+    expect(r2.rows[manualRow].start > r1.rows[manualRow].start).toBe(true);
+  });
+
+  it('B 型多廠區：程式開發 → 系統整合測試的相依跟著每一份複製', () => {
+    const doc = planFromTemplate(B, START, { lines: 2, lineLabel: '廠區' });
+    expect(names(doc)).toContain('廠區 2：安裝與驗收階段');
+    const sits = doc.tasks.filter((t) => t.name === '系統整合測試');
+    expect(sits.length).toBe(2);
+    const dev = doc.tasks.find((t) => t.name === '程式開發')!;
+    for (const s of sits) expect(doc.links.some((l) => l.pred === dev.uid && l.succ === s.uid)).toBe(true);
+  });
+
+  it('計畫排程頁的「複製此區塊」：沒有產線代號 → 變成產線 1／產線 2；已有 → 下一個號碼，放在同名區塊最後', () => {
+    let doc = planFromTemplate(A, START);
+    const i = doc.tasks.findIndex((t) => t.name === '施工與驗收階段');
+    doc = duplicateBlock(doc, i);
+    expect(names(doc)).toContain('產線 1：施工與驗收階段');
+    expect(names(doc)).toContain('產線 2：施工與驗收階段');
+    doc = duplicateBlock(doc, doc.tasks.findIndex((t) => t.name === '產線 1：施工與驗收階段'));
+    const lv1 = names(doc);
+    expect(lv1.slice(3, 6)).toEqual(['產線 1：施工與驗收階段', '產線 2：施工與驗收階段', '產線 3：施工與驗收階段']);
+    expect(predNames(doc, '教材／操作手冊製作').length).toBe(3);
+    expect(ok(doc).ok).toBe(true);
+  });
+
+  it('範本資料：key 不重複、前置都存在', () => {
+    for (const t of PLAN_TEMPLATES) {
+      const keys = t.tasks.map((x) => x.key);
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const x of t.tasks) for (const p of x.after ?? []) expect(keys).toContain(typeof p === 'string' ? p : p.key);
+      for (const opts of [{}, { options: ['poc'] }, { lines: 4 }]) expect(parsePlanDoc(planFromTemplate(t, START, opts)).ok).toBe(true);
+    }
   });
 });

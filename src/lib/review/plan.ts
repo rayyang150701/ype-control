@@ -105,18 +105,77 @@ export function blankPlan(projectStart: DateStr): PlanDoc {
   };
 }
 
-export function planFromTemplate(tpl: PlanTemplate, projectStart: DateStr): PlanDoc {
-  const tasks = tpl.tasks.map((t, i) =>
-    newTask(i + 1, { name: t.name, level: t.level, duration: t.duration, owner: t.owner ?? '', note: t.note ?? '' }),
+export interface TemplateOptions {
+  /** 勾選的選用區塊（例如 ['poc']） */
+  options?: string[];
+  /** 可複製區塊要建幾份（產線／廠區數），預設 1 */
+  lines?: number;
+  /** 複製區塊的名稱前綴，預設「產線」（也可以是「廠區」） */
+  lineLabel?: string;
+}
+
+/**
+ * 從範本建立計畫（範本格式見 templates.ts）。
+ * 1. 沒勾的選用區塊整段不建立；原本接在它後面的任務改接它的前置（例如 sign：poc → start）。
+ * 2. 可複製區塊：如果它是上層階段唯一的子任務，就把它提到第一層取代那個階段
+ *    （階段的前置、後續都移到它身上），讓檢討頁每條產線各自一張階段卡、各自算延誤。
+ * 3. 再依產線數複製（duplicateBlock），名稱「產線 1：施工與驗收階段」「產線 2：…」。
+ */
+export function planFromTemplate(tpl: PlanTemplate, projectStart: DateStr, opts: TemplateOptions = {}): PlanDoc {
+  const chosen = new Set(opts.options ?? []);
+  const src = tpl.tasks;
+  const subEnd = (i: number) => {
+    let j = i + 1;
+    while (j < src.length && src[j].level > src[i].level) j++;
+    return j;
+  };
+
+  // 1. 沒勾的選用區塊
+  const removedBlockOf = new Map<string, number[]>(); // key → 區塊的列索引
+  for (let i = 0; i < src.length; i++) {
+    const t = src[i];
+    if (t.optional && !chosen.has(t.optional)) {
+      const rows = Array.from({ length: subEnd(i) - i }, (_, k) => i + k);
+      for (const r of rows) removedBlockOf.set(src[r].key, rows);
+    }
+  }
+  const predKey = (p: string | { key: string }) => (typeof p === 'string' ? p : p.key);
+  /** 指到被移除區塊的前置 → 換成那個區塊從外面接進來的前置 */
+  const resolve = (key: string, seen = new Set<string>()): string[] => {
+    const block = removedBlockOf.get(key);
+    if (!block) return [key];
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const inside = new Set(block.map((r) => src[r].key));
+    const outs = block.flatMap((r) => (src[r].after ?? []).map(predKey).filter((k) => !inside.has(k)));
+    return [...new Set(outs.flatMap((k) => resolve(k, seen)))];
+  };
+
+  const kept = src.map((t, i) => ({ t, i })).filter(({ t }) => !removedBlockOf.has(t.key));
+  const uidOf = new Map<string, number>();
+  kept.forEach(({ t }, n) => uidOf.set(t.key, n + 1));
+  const tasks = kept.map(({ t }, n) =>
+    newTask(n + 1, {
+      name: t.name,
+      level: t.level,
+      duration: t.duration,
+      owner: t.owner ?? '',
+      note: [t.note, t.range ? `參考 ${t.range} 天` : ''].filter(Boolean).join('；'),
+    }),
   );
   const links: PlanLink[] = [];
-  tpl.tasks.forEach((t, i) => {
-    if (!t.predecessors) return;
-    const parsed = parsePredecessors(t.predecessors, tasks.length, i + 1);
-    if (!parsed.ok) throw new Error(`範本「${tpl.name}」第 ${i + 1} 列前置任務錯誤：${parsed.errors.join('；')}`);
-    for (const p of parsed.items) links.push({ pred: p.row, succ: i + 1, type: p.type, lag: p.lag });
-  });
-  return normalizePlan({
+  for (const { t } of kept) {
+    for (const p of t.after ?? []) {
+      const type = typeof p === 'string' ? 'FS' : p.type ?? 'FS';
+      const lag = typeof p === 'string' ? 0 : p.lag ?? 0;
+      for (const k of resolve(predKey(p))) {
+        const pred = uidOf.get(k);
+        if (pred === undefined) throw new Error(`範本「${tpl.name}」的「${t.name}」前置任務 ${k} 不存在`);
+        links.push({ pred, succ: uidOf.get(t.key)!, type, lag });
+      }
+    }
+  }
+  let doc = normalizePlan({
     format: 'ype-plan',
     version: 1,
     projectStart,
@@ -124,6 +183,111 @@ export function planFromTemplate(tpl: PlanTemplate, projectStart: DateStr): Plan
     links,
     nextUid: tasks.length + 1,
     source: { kind: 'template', label: tpl.name },
+  });
+
+  // 2.＋3. 可複製區塊
+  const lines = Math.max(1, Math.min(50, Math.floor(opts.lines ?? 1)));
+  const label = (opts.lineLabel || '產線').trim() || '產線';
+  for (const { t } of kept.filter(({ t }) => t.repeatable)) {
+    const uid = uidOf.get(t.key)!;
+    doc = liftSoleChild(doc, uid);
+    if (lines > 1) {
+      for (let n = 1; n < lines; n++) {
+        const i = doc.tasks.findIndex((x) => x.uid === uid);
+        doc = duplicateBlock(doc, i, label);
+      }
+    }
+    // 名稱還是範本佔位字「＜…＞」（沒有被提到第一層）→ 改成「產線 1」
+    const i = doc.tasks.findIndex((x) => x.uid === uid);
+    if (/^＜.*＞$/.test(doc.tasks[i].name)) doc = updateTask(doc, uid, { name: `${label} 1` });
+  }
+  return normalizePlan({ ...doc, source: { kind: 'template', label: tpl.name } });
+}
+
+/**
+ * 如果 uid 這一列是上層摘要唯一的子任務（含它底下的子任務）：拿掉上層摘要、這一段往左一層，
+ * 上層的名稱、前置、後續都移到這一列。不是唯一子任務就不動。
+ */
+function liftSoleChild(doc: PlanDoc, uid: number): PlanDoc {
+  const i = doc.tasks.findIndex((t) => t.uid === uid);
+  const p = parentIndex(doc.tasks, i);
+  if (p < 0 || p !== i - 1 || subtreeEnd(doc.tasks, p) !== subtreeEnd(doc.tasks, i)) return doc;
+  const parent = doc.tasks[p];
+  const end = subtreeEnd(doc.tasks, i);
+  const tasks = [
+    ...doc.tasks.slice(0, p),
+    ...doc.tasks.slice(i, end).map((t, k) => ({ ...t, level: t.level - 1, ...(k === 0 ? { name: parent.name } : {}) })),
+    ...doc.tasks.slice(end),
+  ];
+  const links = doc.links.map((l) => ({
+    ...l,
+    pred: l.pred === parent.uid ? uid : l.pred,
+    succ: l.succ === parent.uid ? uid : l.succ,
+  }));
+  return normalizePlan({ ...doc, tasks, links });
+}
+
+// ── 產線／廠區區塊 ─────────────────────────────────────────
+
+const LINE_NAME_RE = /^(\S+?) ?(\d+)：(.+)$/;
+
+/** 「產線 2：施工與驗收階段」→ { label: '產線', n: 2, base: '施工與驗收階段' } */
+export function parseLineName(name: string): { label: string; n: number; base: string } | null {
+  const m = LINE_NAME_RE.exec(name);
+  return m ? { label: m[1], n: Number(m[2]), base: m[3] } : null;
+}
+
+/**
+ * 複製第 i 列（連同子任務），例如再加一條產線：
+ * - 名稱：原本沒有產線代號 → 原本的改成「產線 1：名稱」、新的是「產線 2：名稱」；已經有 → 新的用下一個號碼。
+ * - 新的區塊放在同名區塊的最後面。
+ * - 相依：區塊內部的照抄；外面接進來的（前置）每一份都接；從區塊接出去的（後續）每一份都接，
+ *   所以後續任務會等全部份數完成。
+ * - 已填的實際日期不會複製（新任務有新的代號）。
+ */
+export function duplicateBlock(doc: PlanDoc, i: number, label = '產線'): PlanDoc {
+  const src = doc.tasks;
+  const top = src[i];
+  if (!top) return doc;
+  const end = subtreeEnd(src, i);
+  const parsed = parseLineName(top.name);
+  const lab = parsed?.label ?? label;
+  const base = parsed?.base ?? top.name;
+  const tasks = [...src];
+  if (!parsed) tasks[i] = { ...top, name: `${lab} 1：${base}` };
+
+  // 同一層、同一個上層底下，同名的區塊
+  const p = parentIndex(src, i);
+  const sameGroup = (k: number) => {
+    const x = parseLineName(tasks[k].name);
+    return tasks[k].level === top.level && parentIndex(tasks, k) === p && !!x && x.base === base && x.label === lab;
+  };
+  let maxN = 0;
+  for (let k = p + 1; k < (p >= 0 ? subtreeEnd(tasks, p) : tasks.length); k++) {
+    if (sameGroup(k)) maxN = Math.max(maxN, parseLineName(tasks[k].name)!.n);
+  }
+  let at = end;
+  while (at < tasks.length && sameGroup(at)) at = subtreeEnd(tasks, at);
+
+  let next = doc.nextUid;
+  const map = new Map<number, number>();
+  const copies = tasks.slice(i, end).map((t, k) => {
+    const uid = next++;
+    map.set(t.uid, uid);
+    return { ...t, uid, key: `p${uid}`, name: k === 0 ? `${lab} ${maxN + 1}：${base}` : t.name };
+  });
+  const inBlock = (u: number) => map.has(u);
+  const extra: PlanLink[] = [];
+  for (const l of doc.links) {
+    if (inBlock(l.pred) || inBlock(l.succ)) {
+      extra.push({ ...l, pred: map.get(l.pred) ?? l.pred, succ: map.get(l.succ) ?? l.succ });
+    }
+  }
+  return normalizePlan({
+    ...doc,
+    tasks: [...tasks.slice(0, at), ...copies, ...tasks.slice(at)],
+    links: [...doc.links, ...extra],
+    nextUid: next,
   });
 }
 
