@@ -7,13 +7,15 @@ import { Button } from '@/components/ui/button';
 import {
   convertCorrectiveActionToActionItemAction,
   deleteCorrectiveActionAction,
+  deleteDelayReasonAction,
+  saveDelayReasonAction,
   importScheduleAction,
   saveCorrectiveActionAction,
   saveReviewSnapshotAction,
 } from '@/lib/review/actions';
 import { computeProjectReview, signed, type CompareBase } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
-import { demoConvertCa, demoDeleteCa, demoImport, demoSaveCa, demoSaveReview } from '@/lib/review/demo-mutations';
+import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demoSaveFa, demoSaveReview } from '@/lib/review/demo-mutations';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
 import { PhaseCard } from './phase-card';
 import { ImportScheduleDialog, SaveReviewDialog } from './review-dialogs';
@@ -167,6 +169,9 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
                     run(() => saveCorrectiveActionAction(pid, caId, input), (cur) => demoSaveCa(cur, caId, input))
                   }
                   onDeleteCa={(c) => run(() => deleteCorrectiveActionAction(pid, c.id), (cur) => demoDeleteCa(cur, c.id))}
+                  faTasks={rows.filter((r) => r.phaseId === p.row.task.id && r.isLeaf)}
+                  onSaveFa={(id, input) => run(() => saveDelayReasonAction(pid, id, input), (cur) => demoSaveFa(cur, id, input))}
+                  onDeleteFa={(r) => run(() => deleteDelayReasonAction(pid, r.id), (cur) => demoDeleteFa(cur, r.id))}
                   onConvertCa={(c) =>
                     run(() => convertCorrectiveActionToActionItemAction(pid, c.id), (cur) => demoConvertCa(cur, c.id))
                   }

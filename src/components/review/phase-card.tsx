@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import { AlertTriangle, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { CompareBase, PhaseView } from '@/lib/review/calc';
+import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
+import type { CompareBase, PhaseView, TaskRow } from '@/lib/review/calc';
 import { signed } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import {
@@ -11,6 +12,9 @@ import {
   type CorrectiveAction,
   type CorrectiveActionInput,
   type CorrectiveActionStatus,
+  type DelayReason,
+  type DelayReasonCategory,
+  type DelayReasonInput,
 } from '@/lib/review/types';
 import { DelayBadge, inputCls } from './shared';
 
@@ -22,6 +26,10 @@ interface Props {
   onSaveCa: (caId: string | null, input: CorrectiveActionInput) => Promise<boolean>;
   onDeleteCa: (ca: CorrectiveAction) => Promise<boolean>;
   onConvertCa: (ca: CorrectiveAction) => Promise<boolean>;
+  /** 這個階段底下可以掛 F/A 的任務（最底層任務；階段沒有子任務時就是階段本身） */
+  faTasks: TaskRow[];
+  onSaveFa: (reasonId: string | null, input: DelayReasonInput) => Promise<boolean>;
+  onDeleteFa: (reason: DelayReason) => Promise<boolean>;
 }
 
 const STATUS_CLS: Record<CorrectiveActionStatus, string> = {
@@ -123,9 +131,120 @@ function CaForm({
   );
 }
 
-export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, onConvertCa }: Props) {
+function FaRowButtons({ busy, label, onEdit, onDelete }: { busy: boolean; label: string; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <span className="flex shrink-0 items-center gap-2 pt-0.5 print:hidden">
+      <button type="button" disabled={busy} className="text-slate-500 hover:text-slate-800" onClick={onEdit} aria-label="編輯 F/A">
+        <Pencil className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        className="text-slate-400 hover:text-red-600"
+        aria-label="刪除 F/A"
+        onClick={() => {
+          if (window.confirm(`確定刪除這筆 F/A？\n${label}`)) onDelete();
+        }}
+      >
+        <Trash2 className="h-3 w-3" />
+      </button>
+    </span>
+  );
+}
+
+/** 預設任務：延誤最多且尚未完成 → 最後一個延誤的任務 → 第一個任務（階段沒有子任務時就是階段本身） */
+function defaultFaTaskId(faTasks: TaskRow[]): string {
+  const late = faTasks.filter((r) => (r.delayDays ?? 0) > 0);
+  const openLate = late.filter((r) => !r.done).sort((a, b) => (b.delayDays ?? 0) - (a.delayDays ?? 0))[0];
+  return (openLate ?? late[late.length - 1] ?? faTasks[0])?.task.id ?? '';
+}
+
+/** 階段卡上的 F/A 表單：和實際進度頁存的是同一筆資料（同一個 server action、同一套檢查） */
+function PhaseFaForm({
+  initial,
+  faTasks,
+  defaultDays = 0,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  initial?: DelayReason;
+  faTasks: TaskRow[];
+  defaultDays?: number;
+  busy: boolean;
+  onCancel: () => void;
+  onSubmit: (input: DelayReasonInput) => Promise<boolean>;
+}) {
+  const [taskId, setTaskId] = useState(initial?.taskId ?? defaultFaTaskId(faTasks));
+  const [category, setCategory] = useState<DelayReasonCategory>(initial?.category ?? DELAY_REASON_CATEGORIES[0]);
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [days, setDays] = useState(String(initial?.days ?? defaultDays));
+  return (
+    <form
+      className="space-y-2 rounded-md border border-blue-200 bg-blue-50/40 p-2 print:hidden"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        const ok = await onSubmit({ taskId, category, description, days: Math.round(Number(days) || 0) });
+        if (ok) onCancel();
+      }}
+    >
+      {faTasks.length > 1 && (
+        <select className={inputCls} value={taskId} onChange={(e) => setTaskId(e.target.value)} aria-label="延誤的任務">
+          {faTasks.map((r) => (
+            <option key={r.task.id} value={r.task.id}>
+              {r.task.wbs} {r.task.name}
+              {(r.delayDays ?? 0) > 0 ? `（延誤 ${r.delayDays} 天）` : ''}
+              {r.done ? '・已完成' : ''}
+            </option>
+          ))}
+        </select>
+      )}
+      <div className="grid grid-cols-[1fr_5.5rem] gap-2">
+        <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as DelayReasonCategory)} aria-label="分類">
+          {DELAY_REASON_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <input
+          className={inputCls}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+          aria-label="天數"
+          placeholder="天數"
+        />
+      </div>
+      <input
+        className={inputCls}
+        placeholder="原因說明（例：等待客戶產線停線排程）"
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        maxLength={500}
+        required
+        aria-label="原因說明"
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          取消
+        </Button>
+        <Button type="submit" size="sm" disabled={busy || !taskId}>
+          {initial ? '儲存' : '新增 F/A'}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, onConvertCa, faTasks, onSaveFa, onDeleteFa }: Props) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [faAdding, setFaAdding] = useState(false);
+  const [faEditingId, setFaEditingId] = useState<string | null>(null);
+  const taskName = (id: string) => faTasks.find((r) => r.task.id === id)?.task.name ?? '';
   const { row, fa, faTotal, unexplainedDays, ca, change } = phase;
 
   const headline =
@@ -162,26 +281,114 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
 
       {/* F/A */}
       <div className="mt-3">
-        <div className="flex items-baseline justify-between">
+        <div className="flex items-baseline justify-between gap-2">
           <h4 className="text-sm font-bold text-slate-800">F/A 延誤原因</h4>
-          {fa.length > 0 && <span className="text-xs text-slate-500">合計 {faTotal} 天</span>}
+          <span className="flex items-baseline gap-2">
+            {fa.length > 0 && <span className="text-xs text-slate-500">合計 {faTotal} 天</span>}
+            {canEdit && !faAdding && faTasks.length > 0 && (
+              <button
+                type="button"
+                className="flex items-center gap-0.5 text-xs text-blue-700 hover:underline print:hidden"
+                onClick={() => {
+                  setFaAdding(true);
+                  setFaEditingId(null);
+                }}
+              >
+                <Plus className="h-3 w-3" /> 新增
+              </button>
+            )}
+          </span>
         </div>
-        {fa.length === 0 ? (
+        {fa.length === 0 && !faAdding ? (
           <p className="text-xs text-slate-400">（無）</p>
         ) : (
           <ul className="mt-1 space-y-1">
-            {fa.map((g) => (
-              <li key={g.key} className="text-sm leading-snug">
-                <span className="mr-1 rounded bg-slate-100 px-1 text-[11px] text-slate-600">{g.category}</span>
-                {g.description}
-                <span className="ml-1 font-semibold text-red-700">（{g.days} D）</span>
-                {change?.newFa.some((n) => n.key === g.key) && (
-                  <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">新</span>
-                )}
-                {g.taskNames.length > 0 && <span className="ml-1 text-[11px] text-slate-400">— {g.taskNames.join('、')}</span>}
-              </li>
-            ))}
+            {fa.map((g) => {
+              const isNew = change?.newFa.some((n) => n.key === g.key);
+              // 同一原因掛在多個任務時合併成一行顯示；編輯／刪除則逐筆列在下面
+              const single = g.reasons.length === 1 ? g.reasons[0] : null;
+              if (single && faEditingId === single.id) {
+                return (
+                  <li key={g.key}>
+                    <PhaseFaForm
+                      initial={single}
+                      faTasks={faTasks}
+                      busy={busy}
+                      onCancel={() => setFaEditingId(null)}
+                      onSubmit={(input) => onSaveFa(single.id, input)}
+                    />
+                  </li>
+                );
+              }
+              return (
+                <li key={g.key} className="text-sm leading-snug">
+                  <div className="flex items-start gap-1">
+                    <span className="min-w-0 flex-1">
+                      <span className="mr-1 rounded bg-slate-100 px-1 text-[11px] text-slate-600">{g.category}</span>
+                      {g.description}
+                      <span className="ml-1 font-semibold text-red-700">（{g.days} D）</span>
+                      {isNew && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">新</span>}
+                      {g.taskNames.length > 0 && <span className="ml-1 text-[11px] text-slate-400">— {g.taskNames.join('、')}</span>}
+                    </span>
+                    {canEdit && single && (
+                      <FaRowButtons
+                        busy={busy}
+                        label={single.description}
+                        onEdit={() => {
+                          setFaEditingId(single.id);
+                          setFaAdding(false);
+                        }}
+                        onDelete={() => onDeleteFa(single)}
+                      />
+                    )}
+                  </div>
+                  {canEdit && !single && (
+                    <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 print:hidden">
+                      {g.reasons.map((r) =>
+                        faEditingId === r.id ? (
+                          <li key={r.id}>
+                            <PhaseFaForm
+                              initial={r}
+                              faTasks={faTasks}
+                              busy={busy}
+                              onCancel={() => setFaEditingId(null)}
+                              onSubmit={(input) => onSaveFa(r.id, input)}
+                            />
+                          </li>
+                        ) : (
+                          <li key={r.id} className="flex items-center gap-1 text-[11px] text-slate-500">
+                            <span className="min-w-0 flex-1">
+                              {taskName(r.taskId) || '（任務）'}：{r.days} 天
+                            </span>
+                            <FaRowButtons
+                              busy={busy}
+                              label={`${r.description}（${taskName(r.taskId)}）`}
+                              onEdit={() => {
+                                setFaEditingId(r.id);
+                                setFaAdding(false);
+                              }}
+                              onDelete={() => onDeleteFa(r)}
+                            />
+                          </li>
+                        ),
+                      )}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
           </ul>
+        )}
+        {faAdding && (
+          <div className="mt-2">
+            <PhaseFaForm
+              faTasks={faTasks}
+              busy={busy}
+              defaultDays={unexplainedDays !== null && unexplainedDays > 0 ? unexplainedDays : 0}
+              onCancel={() => setFaAdding(false)}
+              onSubmit={(input) => onSaveFa(null, input)}
+            />
+          </div>
         )}
         {unexplainedDays !== null && unexplainedDays !== 0 && (
           <div

@@ -9,6 +9,7 @@ import {
   parseDelayReasonInput,
   parseProgressInput,
   parseScheduleImport,
+  parseTaskName,
 } from './validate';
 
 let seq = 0;
@@ -107,4 +108,12 @@ export function demoSaveReview(ds: ProjectScheduleDataset, today: DateStr, note:
     snapshot: buildReviewSnapshot(ds, today),
   };
   return ok({ ...ds, reviews: [rec, ...ds.reviews] }, `已存成 ${today} 檢討紀錄（展示模式）`);
+}
+
+/** 改任務名稱：只改目前排程；開案版本快照與檢討紀錄不動 */
+export function demoRenameTask(ds: ProjectScheduleDataset, taskId: string, rawName: unknown): ReviewActionResult {
+  const parsed = parseTaskName(rawName);
+  if (!parsed.ok) return bad(parsed.errors.join('；'));
+  if (!ds.tasks.some((t) => t.id === taskId)) return bad('找不到這個任務');
+  return ok({ ...ds, tasks: ds.tasks.map((t) => (t.id === taskId ? { ...t, name: parsed.value } : t)) }, '已更新任務名稱（展示模式）');
 }

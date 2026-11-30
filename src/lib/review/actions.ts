@@ -38,6 +38,7 @@ import {
   parseDelayReasonInput,
   parseProgressInput,
   parseScheduleImport,
+  parseTaskName,
 } from './validate';
 
 type Authorized =
@@ -257,6 +258,34 @@ export async function updateTaskProgressAction(
     return reload(projectId, '已儲存實際進度');
   } catch (e) {
     return fail(e, '儲存實際進度失敗');
+  }
+}
+
+/**
+ * 改任務名稱（只改「目前」排程的 sched_tasks.name）。
+ * 開案版本快照（sched_versions.snapshot）與歷次檢討紀錄（sched_reviews.snapshot）保留當時的名稱，不回寫。
+ * 之後重新匯入「目前排程」時，匯入檔的名稱會覆蓋這裡改的名稱（見 src/lib/review/import.ts）。
+ */
+export async function renameTaskAction(projectId: string, taskId: string, rawName: unknown): Promise<ReviewActionResult> {
+  const auth = await authorizeEdit(projectId);
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+  const parsed = parseTaskName(rawName);
+  if (!parsed.ok) return { success: false, message: parsed.errors.join('；') };
+  try {
+    const supabase = createClient();
+    const { data: before } = await supabase.from('sched_tasks').select('name').eq('project_id', projectId).eq('id', taskId).maybeSingle();
+    if (!before) return { success: false, message: '找不到這個任務' };
+    if (before.name === parsed.value) return reload(projectId, '名稱沒有變更');
+    const { error } = await supabase
+      .from('sched_tasks')
+      .update({ name: parsed.value, updated_at: new Date().toISOString(), updated_by: auth.operator.name })
+      .eq('project_id', projectId)
+      .eq('id', taskId);
+    if (error) throw error;
+    await audit(auth.operator, projectId, auth.projectName, '修改任務名稱', `任務名稱「${before.name}」→「${parsed.value}」`, taskId);
+    return reload(projectId, '已更新任務名稱');
+  } catch (e) {
+    return fail(e, '更新任務名稱失敗');
   }
 }
 
