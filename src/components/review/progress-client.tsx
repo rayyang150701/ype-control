@@ -1,14 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
-import { deleteDelayReasonAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
+import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
 import { computeProjectReview, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
-import { demoDeleteFa, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
+import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
 import type {
   DateStr,
   DelayReason,
@@ -46,20 +46,23 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
 
   const leaves = view.rows.filter((r) => r.isLeaf && r.depth >= 1);
   const shown = leaves.filter((r) => (filter === 'all' ? true : filter === 'open' ? !r.done : needsAttentionThisWeek(r, today)));
-  const phaseName = (r: TaskRow) => view.rows.find((x) => x.task.id === r.phaseId)?.task.name ?? '';
+  const phaseRow = (r: TaskRow) => view.rows.find((x) => x.task.id === r.phaseId);
+  const rename = (taskId: string, name: string) =>
+    run(() => renameTaskAction(pid, taskId, name), (cur) => demoRenameTask(cur, taskId, name));
   const counts = {
     week: leaves.filter((r) => needsAttentionThisWeek(r, today)).length,
     open: leaves.filter((r) => !r.done).length,
     all: leaves.length,
   };
 
-  // 依階段分組
-  const groups: { phase: string; items: TaskRow[] }[] = [];
+  // 依階段分組（階段本身沒有子任務時，自己就是一張卡）
+  const groups: { key: string; phase: TaskRow | undefined; editable: boolean; items: TaskRow[] }[] = [];
   for (const r of shown) {
-    const p = phaseName(r) || '其他';
-    const g = groups.find((x) => x.phase === p);
+    const ph = phaseRow(r);
+    const key = ph?.task.id ?? '__none__';
+    const g = groups.find((x) => x.key === key);
     if (g) g.items.push(r);
-    else groups.push({ phase: p, items: [r] });
+    else groups.push({ key, phase: ph, editable: !!ph && ph.task.id !== r.task.id, items: [r] });
   }
 
   return (
@@ -101,14 +104,23 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
         </p>
       )}
 
+      {canEdit && <p className="mt-2 text-xs text-slate-500">點任務或階段名稱可以直接改名（Enter 儲存、Esc 取消）。</p>}
+
       {groups.map((g) => (
-        <section key={g.phase} className="mt-3">
-          <h2 className="mb-1.5 text-sm font-bold text-slate-500">{g.phase}</h2>
+        <section key={g.key} className="mt-3">
+          <h2 className="mb-1.5 text-sm font-bold text-slate-500">
+            {g.phase && g.editable ? (
+              <EditableName name={g.phase.task.name} canEdit={canEdit} busy={busy} onSave={(n) => rename(g.phase!.task.id, n)} />
+            ) : (
+              g.phase?.task.name ?? '其他'
+            )}
+          </h2>
           <div className="space-y-3">
             {g.items.map((r) => (
               <TaskProgressCard
-                key={`${r.task.id}:${r.task.updatedAt ?? ''}`}
+                key={`${r.task.id}:${r.task.actualStart}:${r.task.actualFinish}:${r.task.forecastFinish}:${r.task.percent}`}
                 row={r}
+                onRename={(n) => rename(r.task.id, n)}
                 canEdit={canEdit}
                 busy={busy}
                 reasons={ds.delayReasons.filter((x) => x.taskId === r.task.id)}
@@ -140,8 +152,10 @@ function TaskProgressCard({
   onSave,
   onSaveFa,
   onDeleteFa,
+  onRename,
 }: {
   row: TaskRow;
+  onRename: (name: string) => Promise<boolean>;
   canEdit: boolean;
   busy: boolean;
   reasons: DelayReason[];
@@ -169,7 +183,9 @@ function TaskProgressCard({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-xs text-slate-400">{t.wbs}</div>
-          <div className="font-bold text-slate-900">{t.name}</div>
+          <div className="font-bold text-slate-900">
+            <EditableName name={t.name} canEdit={canEdit} busy={busy} onSave={onRename} />
+          </div>
           {t.owner && <div className="text-xs text-slate-500">負責：{t.owner}</div>}
         </div>
         <div className="text-right">
@@ -377,5 +393,98 @@ function FaForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * 就地改名：點名稱進入編輯，Enter 儲存、Esc 取消（手機另有 ✓／✕ 按鈕）。
+ * 去掉前後空白；空白名稱不送出。只改目前排程，開案版本與檢討紀錄保留舊名稱。
+ */
+function EditableName({
+  name,
+  canEdit,
+  busy,
+  onSave,
+}: {
+  name: string;
+  canEdit: boolean;
+  busy: boolean;
+  onSave: (name: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editing) inputRef.current?.select();
+  }, [editing]);
+
+  if (!canEdit) return <>{name}</>;
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        className="group inline-flex max-w-full items-center gap-1 rounded text-left hover:bg-blue-50"
+        title="點一下改名稱"
+        onClick={() => {
+          setValue(name);
+          setError('');
+          setEditing(true);
+        }}
+      >
+        <span className="min-w-0 break-words">{name}</span>
+        <Pencil className="h-3 w-3 shrink-0 text-slate-300 group-hover:text-blue-600" />
+      </button>
+    );
+  }
+
+  const cancel = () => {
+    setEditing(false);
+    setError('');
+  };
+  const save = async () => {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setError('名稱不可空白');
+      return;
+    }
+    if (trimmed === name) return cancel();
+    if (await onSave(trimmed)) cancel();
+  };
+
+  return (
+    <span className="block">
+      <span className="flex items-center gap-1">
+        <input
+          ref={inputRef}
+          className={`${inputCls} h-8 font-normal text-slate-900`}
+          value={value}
+          maxLength={300}
+          disabled={busy}
+          aria-label="任務名稱"
+          onChange={(e) => {
+            setValue(e.target.value);
+            if (error) setError('');
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              save();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              cancel();
+            }
+          }}
+        />
+        <button type="button" aria-label="儲存名稱" disabled={busy} onClick={save} className="rounded p-1 text-emerald-700 hover:bg-emerald-50">
+          <Check className="h-4 w-4" />
+        </button>
+        <button type="button" aria-label="取消" onClick={cancel} className="rounded p-1 text-slate-500 hover:bg-slate-100">
+          <X className="h-4 w-4" />
+        </button>
+      </span>
+      {error && <span className="mt-0.5 block text-xs font-normal text-red-600">{error}</span>}
+    </span>
   );
 }

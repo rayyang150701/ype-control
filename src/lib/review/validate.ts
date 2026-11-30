@@ -149,3 +149,12 @@ export function parseCorrectiveActionInput(raw: unknown): ValidationResult<Corre
   if (!r.success) return { ok: false, errors: zodErrors(r.error) };
   return { ok: true, value: r.data as CorrectiveActionInput };
 }
+
+/** 任務名稱：去掉前後空白、不可空白、最多 300 字 */
+export function parseTaskName(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== 'string') return { ok: false, errors: ['任務名稱格式錯誤'] };
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (!name) return { ok: false, errors: ['任務名稱不可空白'] };
+  if (name.length > 300) return { ok: false, errors: ['任務名稱最多 300 字'] };
+  return { ok: true, value: name };
+}
