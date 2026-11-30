@@ -379,8 +379,8 @@ export function Header() {
             </Link>
           )}
 
-          {/* 4-1. 專案檢討會 - 沿用 Gap Analysis 檢視權限 */}
-          {permissions.gapAnalysis.canView && (
+          {/* 4-1. 專案檢討會 - 權限見權限管制表「專案檢討會」（檢視同 Gap Analysis） */}
+          {permissions.projectReview.canView && (
             <Link
               href="/project-review"
               prefetch={true}
@@ -436,7 +436,7 @@ export function Header() {
             : pathname.startsWith('/project-variance')
             ? '📊 專案-Gap Analysis：四大階段預定規劃期程 vs 待辦事項實際進度比較'
             : pathname.startsWith('/project-review')
-            ? '🗓️ 專案檢討會：各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
+            ? '🗓️ 專案檢討會：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/pm-learning')
             ? '🎯 專案-Map：億威電子 PMO 團隊培訓、職能發展與個人工作區'
             : pathname.startsWith('/internal-tasks')

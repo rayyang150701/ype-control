@@ -18,6 +18,7 @@ import type {
   ReviewDataMode,
   TaskProgressInput,
 } from '@/lib/review/types';
+import { ProjectTabs } from './project-tabs';
 import { BackLink, DelayBadge, ModeBanner, ReviewViewGate, inputCls, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
 
@@ -73,6 +74,12 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
       <p className="text-sm text-slate-600">
         {ds.project.name} · 負責人 {ds.project.responsiblePm || '未設定'} · 今天 {fmtDate(today)}
       </p>
+      <ProjectTabs projectId={pid} active="progress" mode={mode} />
+      {ds.tasks.length === 0 && (
+        <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          這個專案還沒有排程。請到「計畫排程」建立並鎖定為開案版本，或在檢討頁匯入排程 JSON。
+        </p>
+      )}
       {!canEdit && (
         <p className="mt-2 rounded bg-slate-100 px-3 py-2 text-sm text-slate-600">
           只有本專案負責人或管理者可以填寫，目前為唯讀。

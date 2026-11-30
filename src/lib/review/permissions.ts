@@ -58,3 +58,32 @@ export function canEditReviewProject(role: ReviewRole, responsiblePm: string | n
   if (role === 'monitor' || role === 'guest') return false;
   return isResponsiblePerson(responsiblePm, person);
 }
+
+// ── 計畫排程（規格 P2）的寫入權限 ─────────────────────────────
+
+export type PlanEditPolicy = 'admin-only' | 'responsible-pm';
+
+/**
+ * 計畫排程的寫入權限開關（建立、修改、儲存草稿、鎖定、另存新版本）。
+ *
+ * 2026-11-30 Ray：「先只開給管理員測試，確定沒問題再釋放權限」→ 'admin-only'。
+ * 要開放給負責 PM 時，只要把這一行改成 'responsible-pm'（規則就和實際進度、F/A、C/A 一樣：
+ * admin 全部可改；其他內部角色只能改自己是負責 PM 的專案；客戶、訪客只能看）。
+ * 伺服器端（src/lib/review/server-auth.ts）、畫面、權限管制表都讀這個常數，不用改別的地方。
+ */
+export const PLAN_EDIT_POLICY: PlanEditPolicy = 'admin-only';
+
+export function canEditPlan(
+  role: ReviewRole,
+  responsiblePm: string | null | undefined,
+  person: PersonIdentity,
+  policy: PlanEditPolicy = PLAN_EDIT_POLICY,
+): boolean {
+  if (policy === 'admin-only') return role === 'admin';
+  return canEditReviewProject(role, responsiblePm, person);
+}
+
+/** 畫面與權限管制表用的說明文字 */
+export function planEditPolicyText(policy: PlanEditPolicy = PLAN_EDIT_POLICY): string {
+  return policy === 'admin-only' ? '目前僅管理員可編輯' : '管理員與該專案負責 PM 可編輯';
+}

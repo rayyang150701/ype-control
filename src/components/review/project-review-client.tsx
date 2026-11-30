@@ -18,6 +18,7 @@ import { fmtDate } from '@/lib/review/dates';
 import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demoSaveFa, demoSaveReview } from '@/lib/review/demo-mutations';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
 import { PhaseCard } from './phase-card';
+import { ProjectTabs } from './project-tabs';
 import { ImportScheduleDialog, SaveReviewDialog } from './review-dialogs';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
@@ -118,11 +119,18 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
           </Button>
         </div>
       </div>
+      <ProjectTabs projectId={pid} active="review" mode={mode} />
 
       {!summary.hasSchedule ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-600">
           <p className="font-semibold">這個專案還沒有排程資料</p>
-          <p className="mt-1 text-sm">{canEdit ? '請按「匯入排程」上傳開案版本 JSON。' : '請專案負責人匯入開案版本。'}</p>
+          <p className="mt-1 text-sm">
+            請到
+            <Link href={withDemo(`/project-review/${pid}/plan`, mode)} className="mx-1 font-semibold text-blue-700 hover:underline">
+              計畫排程
+            </Link>
+            建立並鎖定為開案版本{canEdit ? '，或按「匯入排程」上傳開案版本 JSON' : ''}。
+          </p>
         </div>
       ) : (
         <>

@@ -6,6 +6,7 @@
  */
 
 import type { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
+import type { PlanDoc, PlanState } from './plan';
 
 export type DateStr = string; // 'YYYY-MM-DD'
 
@@ -52,6 +53,8 @@ export interface ScheduleImportFile {
   exportedAt?: string;
   tasks: ScheduleImportTask[];
   links: ScheduleImportLink[];
+  /** 由「計畫排程」鎖定／另存的版本：當時的計畫內容（工期、相依、限制） */
+  plan?: PlanDoc;
 }
 
 export type ScheduleImportKind = 'baseline' | 'current';
@@ -184,6 +187,8 @@ export interface ProjectScheduleDataset {
   correctiveActions: CorrectiveAction[];
   /** 新到舊 */
   reviews: ReviewRecord[];
+  /** 計畫排程（規格 P2）；undefined／null＝還沒建立（或資料表尚未建立） */
+  plan?: PlanState | null;
 }
 
 // ─────────────────────────────────────────────
