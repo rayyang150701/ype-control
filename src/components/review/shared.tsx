@@ -31,7 +31,7 @@ export function ModeBanner({ mode, notice }: { mode: ReviewDataMode; notice?: st
   );
 }
 
-/** 專案檢討會的檢視權限（與 Gap-analysis 相同，見 admin-context 的 projectReview）；展示模式（虛構資料）不擋 */
+/** 專案檢討會的檢視權限（見 admin-context 的 projectReview）；展示模式（虛構資料）不擋 */
 export function ReviewViewGate({ mode, children }: { mode: ReviewDataMode; children: React.ReactNode }) {
   const { permissions, isLoaded } = useAdmin();
   if (mode === 'demo') return <>{children}</>;

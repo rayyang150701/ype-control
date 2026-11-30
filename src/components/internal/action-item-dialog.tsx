@@ -12,10 +12,10 @@ import { Building2, Pin, CalendarPlus, Video, ExternalLink, UserPlus } from 'luc
 import { useToast } from '@/hooks/use-toast';
 import { SearchableCombobox } from '@/components/ui/searchable-combobox';
 import { AttachmentsUploader } from './attachments-uploader';
-import { createActionItem, updateActionItem, createPocProject, getClients, setWbsItemCompleted } from '@/lib/actions';
+import { createActionItem, updateActionItem, createPocProject, getClients } from '@/lib/actions';
 import { useAdmin } from '@/components/admin-context';
 import { TPM_PERSONNEL_NAMES } from '@/lib/tpm-helper';
-import { DELAY_REASON_CATEGORIES, MAJOR_PHASES } from '@/lib/phase-constants';
+import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import type { ProjectActionItem, FullProject, ActionItemPhase, ActionItemStatus, User, Client, ActionItemAttachment } from '@/types';
 
 interface ActionItemDialogProps {
@@ -27,7 +27,6 @@ interface ActionItemDialogProps {
   users?: User[];
   clients?: Client[];
   actionItems?: ProjectActionItem[];
-  onWbsCompletedChange?: (projectId: string, wbsItemId: string, completedAt: string | null) => void;
   onSuccess: (
     savedItem?: ProjectActionItem,
     createdUserDraft?: User,
@@ -64,7 +63,6 @@ export function ActionItemDialog({
   users = [],
   clients: initialClients = [],
   actionItems = [],
-  onWbsCompletedChange,
   onSuccess,
 }: ActionItemDialogProps) {
   const router = useRouter();
@@ -114,66 +112,17 @@ export function ActionItemDialog({
   const [waitingOn, setWaitingOn] = useState(item?.waitingOn || '');
   const [startedAt, setStartedAt] = useState(item?.startedAt ? item.startedAt.slice(0, 10) : '');
   const [dueDate, setDueDate] = useState(item?.dueDate ? item.dueDate.slice(0, 10) : '');
-  const [wbsItemId, setWbsItemId] = useState<string>(item?.wbsItemId || '');
   const [delayReason, setDelayReason] = useState('');
   const [delayCategory, setDelayCategory] = useState('');
-  const [wbsClosed, setWbsClosed] = useState(false);
   const [completedAt, setCompletedAt] = useState(item?.completedAt ? item.completedAt.slice(0, 10) : '');
   const [lastUpdatedDate, setLastUpdatedDate] = useState<string>(() => getLocalTodayDateStr());
   const [notes, setNotes] = useState((item?.notes || '').replace(/<!--ATTACHMENTS:[\s\S]*?-->/g, '').trim());
   const [lessonLearnt, setLessonLearnt] = useState(item?.lessonLearnt || '');
   const [attachments, setAttachments] = useState<ActionItemAttachment[]>(item?.attachments || []);
-  const currentProjectWbs = (projects.find((p) => p.id === projectId)?.wbsItems) || [];
   const oldDueStr = item?.dueDate ? item.dueDate.slice(0, 10) : '';
   const isDueDateChanged = !!item && !!dueDate && dueDate !== oldDueStr;
   const isDueDateDelayed = isDueDateChanged && !!oldDueStr && dueDate > oldDueStr;
-  const selectedWbs = currentProjectWbs.find((w) => w.id === wbsItemId) || null;
 
-  // 切換子階段時，同步其「已結束」狀態
-  useEffect(() => {
-    setWbsClosed(!!selectedWbs?.completedAt);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wbsItemId, open]);
-
-  // 選擇子階段時，自動帶入對應的四大階段
-  const handleSelectWbs = (value: string) => {
-    if (value === 'none') {
-      setWbsItemId('');
-      return;
-    }
-    setWbsItemId(value);
-    const w = currentProjectWbs.find((x) => x.id === value);
-    const ph = w ? MAJOR_PHASES.find((x) => x.key === w.phaseKey) : null;
-    if (ph) setPhase(ph.fullName as ActionItemPhase);
-  };
-
-  const syncWbsClosed = async (pid: string) => {
-    if (!wbsItemId || !selectedWbs) return;
-    const prevClosed = selectedWbs.completedAt ? String(selectedWbs.completedAt).slice(0, 10) : null;
-
-    if (!wbsClosed) {
-      if (!prevClosed) return;
-      const r = await setWbsItemCompleted(pid, wbsItemId, false);
-      if (r.success) onWbsCompletedChange?.(pid, wbsItemId, null);
-      return;
-    }
-
-    // 子階段的實際完成日 = 其下待辦中最晚的實際完成日（含目前這筆）；都沒有才用今天
-    const dates: string[] = [];
-    actionItems
-      .filter((a) => a.wbsItemId === wbsItemId && a.id !== item?.id && a.status === 'completed' && a.completedAt)
-      .forEach((a) => dates.push(String(a.completedAt).slice(0, 10)));
-    if (status === 'completed') {
-      const mine = completedAt || getLocalTodayDateStr();
-      dates.push(mine);
-    }
-    const derived = dates.length > 0 ? dates.sort().slice(-1)[0] : null;
-    if (!derived && prevClosed) return; // 沒有可依據的日期，保留原本的結束日
-    const target = derived || getLocalTodayDateStr();
-    if (prevClosed === target) return;
-    const r = await setWbsItemCompleted(pid, wbsItemId, true, target);
-    if (r.success) onWbsCompletedChange?.(pid, wbsItemId, r.completedAt ?? null);
-  };
   const attachmentsRef = useRef<ActionItemAttachment[]>(item?.attachments || []);
   const initializedSessionRef = useRef<string | null>(null);
 
@@ -440,7 +389,6 @@ export function ActionItemDialog({
       setWaitingOn(item.waitingOn || '');
       setStartedAt(item.startedAt ? item.startedAt.slice(0, 10) : '');
       setDueDate(item.dueDate ? item.dueDate.slice(0, 10) : '');
-      setWbsItemId(item.wbsItemId || '');
       setDelayReason('');
       setDelayCategory('');
       setCompletedAt(item.completedAt ? item.completedAt.slice(0, 10) : '');
@@ -469,7 +417,6 @@ export function ActionItemDialog({
       setWaitingOn('');
       setStartedAt('');
       setDueDate('');
-      setWbsItemId('');
       setDelayReason('');
       setDelayCategory('');
       setCompletedAt('');
@@ -613,7 +560,7 @@ export function ActionItemDialog({
           attachments: finalAttachments,
           isPinned,
           meetingUrl: meetingUrl.trim() || undefined,
-          wbsItemId: wbsItemId || null,
+          // 「所屬工作包」欄位已拿掉（2026-11-30）：不送 wbsItemId，伺服器會保留既有的 WBS 標記
           dueDateReason: isDueDateChanged ? delayReason.trim() : undefined,
           dueDateReasonCategory: isDueDateChanged ? (delayCategory || undefined) : undefined,
           operator,
@@ -629,7 +576,6 @@ export function ActionItemDialog({
               ? `待辦歷程已成功儲存，並已為「${draftUser.displayName}」自動建置成員帳號初版（待管理員維護細節）！`
               : '待辦歷程已成功儲存',
           });
-          await syncWbsClosed(targetProjectId);
           onSuccess(res.data as any, draftUser);
           onOpenChange(false);
         } else {
@@ -652,7 +598,7 @@ export function ActionItemDialog({
           attachments: finalAttachments,
           isPinned,
           meetingUrl: meetingUrl.trim() || undefined,
-          wbsItemId: wbsItemId || null,
+          // 「所屬工作包」欄位已拿掉（2026-11-30）：不送 wbsItemId，伺服器會保留既有的 WBS 標記
           operator,
         });
         if (res.success) {
@@ -666,7 +612,6 @@ export function ActionItemDialog({
               ? `待辦事項已建立，並已為「${draftUser.displayName}」自動建置成員帳號初版（待管理員維護細節）！`
               : '待辦事項已建立！',
           });
-          await syncWbsClosed(targetProjectId);
           onSuccess(res.data as any, draftUser);
           onOpenChange(false);
         } else {
@@ -907,47 +852,9 @@ export function ActionItemDialog({
             )}
           </div>
 
-          {/* 所屬第二階工作包 */}
-          {currentProjectWbs.length > 0 && (
-            <div>
-              <Label className="text-sm font-semibold flex items-center h-5">專案階段／子階段（依 Gap 分析規劃）</Label>
-              <Select value={wbsItemId || 'none'} onValueChange={handleSelectWbs}>
-                <SelectTrigger className="mt-1"><SelectValue placeholder="選擇工作包" /></SelectTrigger>
-                <SelectContent className="max-h-80">
-                  <SelectItem value="none">（其他／不歸屬子階段）</SelectItem>
-                  {MAJOR_PHASES.map((ph) => {
-                    const list = currentProjectWbs.filter((w) => w.phaseKey === ph.key);
-                    if (list.length === 0) return null;
-                    return (
-                      <SelectGroup key={ph.key}>
-                        <SelectLabel className="text-xs">{ph.fullName}</SelectLabel>
-                        {list.map((w) => (<SelectItem key={w.id} value={w.id}>{w.code} {w.name}</SelectItem>))}
-                      </SelectGroup>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {currentProjectWbs.length > 0 && selectedWbs && (
-            <label className="flex items-center gap-2 text-xs text-slate-700 -mt-1 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5"
-                checked={wbsClosed}
-                onChange={(e) => setWbsClosed(e.target.checked)}
-              />
-              <span>
-                此子階段「{selectedWbs.code} {selectedWbs.name}」已全部完成／結束
-                <span className="text-slate-400">（實際完成日取該子階段待辦中最晚的完成日）</span>
-              </span>
-            </label>
-          )}
-
           {/* 階段與狀態 */}
           <div className="grid grid-cols-2 gap-3">
-            {(currentProjectWbs.length === 0 || !wbsItemId) && (
+            {(
             <div>
               <Label className="text-sm font-semibold flex items-center h-5">專案階段</Label>
               <Select value={phase} onValueChange={(val) => setPhase(val as ActionItemPhase)}>
