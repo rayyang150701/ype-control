@@ -30,6 +30,11 @@ export interface FieldTest {
   checks: FieldCheck[];
 }
 
+export interface FunctionCheck {
+  item: string;     // 功能驗收項目，例：瑕疵辨識率、即時數據顯示
+  criteria: string; // 驗收標準，例：連續 7 天上線運作，辨識率達 90% 以上
+}
+
 export interface ContractData {
   projectName: string;   // 合約標題用專案名稱
   productScope: string;  // 免責條款「本產品僅提供甲方○○之功能」
@@ -45,11 +50,18 @@ export interface ContractData {
   includeSoftware: boolean; // 是否加入軟體保固條款
   items: AcceptItem[];
   fieldTests: FieldTest[];
+  functionChecks: FunctionCheck[]; // 第二期款的軟體／功能驗收項目
   extraClauses: string[]; // PM 要求的額外條款，放在「其他約定」
   warnings: string[];    // AI 不確定、需 PM 確認的事項（不輸出到文件）
 }
 
 export const DEFAULT_SINGLE_PAYMENT = '乙方交付標的物經甲方確認及驗收完成及人員教育訓練完成';
+
+/** 慣例：第一期看硬體驗收單，第二期看實際上線後的軟體／功能驗收 */
+export const DEFAULT_PAYMENTS: PaymentTerm[] = [
+  { condition: '乙方完成硬體設備交貨及安裝，並經甲方依硬體驗收項目驗收合格', percent: 80 },
+  { condition: '系統實際上線運作，並經甲方依軟體／功能驗收項目驗收合格', percent: 20 },
+];
 
 export function emptyContract(): ContractData {
   return {
@@ -59,7 +71,7 @@ export function emptyContract(): ContractData {
     taxType: '含稅',
     deliveryDate: '',
     signDate: '',
-    payments: [{ condition: DEFAULT_SINGLE_PAYMENT, percent: 100 }],
+    payments: DEFAULT_PAYMENTS.map((p) => ({ ...p })),
     laborText: '',
     trainingText: '乙方提供1次2小時教育訓練。',
     acceptanceDays: 60,
@@ -67,6 +79,7 @@ export function emptyContract(): ContractData {
     includeSoftware: true,
     items: [],
     fieldTests: [],
+    functionChecks: [],
     extraClauses: [],
     warnings: [],
   };
@@ -120,6 +133,10 @@ export function normalizeContract(raw: any): ContractData {
         note: str(c?.note, 100),
       })).filter((c) => c.item || c.content),
     })).filter((f) => f.device),
+    functionChecks: list(raw.functionChecks, 30).map((f) => ({
+      item: str(f?.item, 100),
+      criteria: str(f?.criteria, 300),
+    })).filter((f) => f.item),
     extraClauses: list(raw.extraClauses, 10).map((s) => str(s, 1000)).filter(Boolean),
     warnings: list(raw.warnings, 20).map((w) => str(w, 300)).filter(Boolean),
   };
@@ -173,6 +190,12 @@ export function paymentTexts(c: ContractData): string[] {
   );
 }
 
+/** 下載畫面顯示各期金額，方便 PM 核對 */
+export function paymentSummary(c: ContractData): string[] {
+  const amounts = paymentAmounts(c.amount, c.payments);
+  return c.payments.map((p, i) => `第${zhNumber(i + 1)}期 ${p.percent}%：${c.amount ? money(amounts[i]) : '金額未填'}｜${p.condition || '條件未填'}`);
+}
+
 /** 草稿裡留空、需要 PM 補的地方；不擋產出，列在下載畫面提醒 */
 export function missingFields(c: ContractData): { keyword: string; text: string }[] {
   const out: { keyword: string; text: string }[] = [];
@@ -183,6 +206,7 @@ export function missingFields(c: ContractData): { keyword: string; text: string 
   if (Math.abs(sum - 100) > 0.001) out.push({ keyword: '付款比例', text: `付款比例合計 ${sum}%，不是 100%` });
   if (c.payments.some((p) => !p.condition)) out.push({ keyword: '付款條件', text: '有付款期別沒有付款條件' });
   if (!c.items.length) out.push({ keyword: '驗收品項', text: '驗收品項是空的' });
+  if (!c.functionChecks.length) out.push({ keyword: '功能驗收', text: '第二期功能驗收項目是空的' });
   return out;
 }
 
@@ -197,7 +221,11 @@ export function templateData(c: ContractData) {
     note: '',
   });
   const hardware = c.items.filter((i) => i.kind === '硬體').map(row);
-  const software = c.items.filter((i) => i.kind === '軟體').map(row);
+  // 軟體／功能驗收（第二期款）：軟體品項之後接功能驗收項目
+  const software = [
+    ...c.items.filter((i) => i.kind === '軟體').map(row),
+    ...c.functionChecks.map((f) => ({ no: ++no, name: f.item, desc: f.criteria, note: '' })),
+  ];
   const projectName = c.projectName || `${BLANK}專案`;
   return {
     projectName,
@@ -214,8 +242,11 @@ export function templateData(c: ContractData) {
     signM: sign.m,
     signD: sign.d,
     signDateRoc: c.signDate ? sign.text : '＿＿＿年＿＿月＿＿日',
-    acceptItems: c.items.length
-      ? c.items.map((it, i) => ({ no: i + 1, kind: it.kind, name: it.name, spec: it.spec, qty: it.qty }))
+    acceptItems: c.items.length || c.functionChecks.length
+      ? [
+          ...c.items.map((it) => ({ kind: it.kind, name: it.name, spec: it.spec, qty: it.qty as number | string })),
+          ...c.functionChecks.map((f) => ({ kind: '功能', name: f.item, spec: f.criteria, qty: '' as number | string })),
+        ].map((r, i) => ({ no: i + 1, ...r }))
       : [{ no: 1, kind: '', name: BLANK, spec: '', qty: '' }],
     hardware: hardware.length ? hardware : [{ no: '', name: '（無）', desc: '', note: '' }],
     software: software.length ? software : [{ no: '', name: '（無）', desc: '', note: '' }],
