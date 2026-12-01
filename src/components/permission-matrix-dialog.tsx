@@ -96,7 +96,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       permissions: planMatrixRow(),
     },
     {
-      category: '問題回饋',
+      category: 'MA回饋',
       note: '提案／簡報提問與億威回覆（只有燁輝 TPM 可提問，且只能改、刪自己未回覆的問題）',
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
