@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Download, Loader2, MessageSquareReply, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, MessageSquareReply, Pencil, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,7 @@ import {
   FEEDBACK_STATUSES,
   FEEDBACK_TOPICS,
   categoryLabel,
+  isPublishedStatus,
   priorityLabel,
   statusLabel,
   type FeedbackQuestion,
@@ -27,14 +28,17 @@ import {
   deleteFeedbackAction,
   exportFeedbackAction,
   listFeedbackAction,
+  publishReplyDraftsAction,
   replyFeedbackAction,
   updateOwnFeedbackAction,
 } from '@/lib/feedback/actions';
 import { exportFeedbackToExcel, fmtTime } from '@/lib/feedback/export-excel';
+import { ReplyImportButton } from './reply-import-dialog';
 
 const STATUS_STYLE: Record<FeedbackStatus, string> = {
   pending: 'bg-amber-50 text-amber-800 border-amber-200',
   in_progress: 'bg-blue-50 text-blue-700 border-blue-200',
+  reply_draft: 'bg-orange-50 text-orange-700 border-orange-200',
   answered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   slide_revision: 'bg-violet-50 text-violet-700 border-violet-200',
 };
@@ -201,6 +205,20 @@ export function FeedbackClient({ topic }: { topic: string }) {
     }
   };
 
+  const publishDrafts = async () => {
+    const n = questions.filter((q) => q.status === 'reply_draft' && q.reply.trim()).length;
+    if (!window.confirm(`確定要發布 ${n} 題回覆草稿？發布後狀態改為「已回覆」，TPM 就看得到回覆內容。`)) return;
+    setBusy('publish');
+    try {
+      const res = await publishReplyDraftsAction(topic);
+      if (handle(res, () => {})) load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const draftCount = useMemo(() => questions.filter((q) => q.status === 'reply_draft' && q.reply.trim()).length, [questions]);
+
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: questions.length };
     for (const s of FEEDBACK_STATUSES) c[s.value] = 0;
@@ -232,7 +250,7 @@ export function FeedbackClient({ topic }: { topic: string }) {
             <h1 className="text-xl font-bold text-slate-900">💬 {cfg.title}</h1>
             {cfg.subtitle && <p className="text-sm text-slate-500 mt-1">{cfg.subtitle}</p>}
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2 shrink-0 sm:justify-end">
             <Button variant="outline" size="sm" onClick={load} disabled={loading}>
               <RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />重新整理
             </Button>
@@ -240,6 +258,13 @@ export function FeedbackClient({ topic }: { topic: string }) {
               <Button variant="outline" size="sm" onClick={doExport} disabled={busy === 'export' || !questions.length}>
                 {busy === 'export' ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}
                 匯出 Excel
+              </Button>
+            )}
+            {viewer?.canReply && <ReplyImportButton topic={topic} onDone={load} />}
+            {viewer?.canReply && draftCount > 0 && (
+              <Button size="sm" onClick={publishDrafts} disabled={busy === 'publish'}>
+                {busy === 'publish' ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Send className="h-4 w-4 mr-1" />}
+                發布草稿（{draftCount}）
               </Button>
             )}
           </div>
@@ -260,7 +285,7 @@ export function FeedbackClient({ topic }: { topic: string }) {
       )}
 
       {/* 統計 */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
         {[{ value: 'all', label: '全部' }, ...FEEDBACK_STATUSES].map((s) => (
           <button
             key={s.value}
@@ -382,12 +407,23 @@ export function FeedbackClient({ topic }: { topic: string }) {
                     </div>
                   </div>
                 ) : q.reply ? (
+                  isPublishedStatus(q.status) ? (
                   <div className="rounded-lg border-l-4 border-emerald-400 bg-emerald-50/60 px-3.5 py-2.5 space-y-1">
                     <div className="text-xs font-semibold text-emerald-800">
                       億威回覆{q.repliedByName && `・${q.repliedByName}`}{q.repliedAt && `・${fmtTime(q.repliedAt)}`}
                     </div>
                     <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{q.reply}</p>
                   </div>
+                  ) : (
+                  // 只有 admin／億威 PM 會拿到未發布的回覆（伺服器端已對 TPM 過濾）
+                  <div className="rounded-lg border-l-4 border-dashed border-orange-400 bg-orange-50/60 px-3.5 py-2.5 space-y-1">
+                    <div className="text-xs font-semibold text-orange-800 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded bg-orange-200/70 px-1.5 py-0.5">草稿，TPM 尚看不到</span>
+                      億威回覆{q.repliedByName && `・${q.repliedByName}`}{q.repliedAt && `・${fmtTime(q.repliedAt)}`}
+                    </div>
+                    <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{q.reply}</p>
+                  </div>
+                  )
                 ) : null}
 
                 {editingId !== q.id && replyingId !== q.id && (editable || deletable || viewer?.canReply) && (

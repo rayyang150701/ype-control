@@ -33,10 +33,18 @@ export type FeedbackPriority = (typeof FEEDBACK_PRIORITIES)[number]['value'];
 export const FEEDBACK_STATUSES = [
   { value: 'pending', label: '待回覆' },
   { value: 'in_progress', label: '處理中' },
+  { value: 'reply_draft', label: '回覆草稿' },
   { value: 'answered', label: '已回覆' },
   { value: 'slide_revision', label: '列入簡報修改' },
 ] as const;
 export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number]['value'];
+
+/**
+ * 提問人（monitor）看得到億威回覆的狀態。其他狀態（待回覆、處理中、回覆草稿）的回覆內容
+ * 由伺服器端過濾掉，不會傳到 TPM 的瀏覽器（src/lib/feedback/actions.ts）。
+ */
+export const PUBLISHED_STATUSES: readonly FeedbackStatus[] = ['answered', 'slide_revision'];
+export const isPublishedStatus = (s: string | null | undefined) => PUBLISHED_STATUSES.includes(s as FeedbackStatus);
 
 const labelOf = <T extends { value: string; label: string }>(list: readonly T[], v: string | null | undefined) =>
   list.find((x) => x.value === v)?.label ?? (v || '');

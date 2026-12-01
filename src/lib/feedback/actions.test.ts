@@ -65,10 +65,14 @@ import {
   createFeedbackAction,
   deleteFeedbackAction,
   exportFeedbackAction,
+  applyReplyImportAction,
   listFeedbackAction,
+  previewReplyImportAction,
+  publishReplyDraftsAction,
   replyFeedbackAction,
   updateOwnFeedbackAction,
 } from './actions';
+import { planReplyImport, rowsFromSheet, type ReplyImportRow } from './import';
 
 const Q = { category: 'coin', slidePage: '12', priority: 'normal', content: '億威幣額度怎麼計算？' };
 
@@ -165,14 +169,14 @@ describe('問題回饋：server action 權限', () => {
     expect(state.rows).toHaveLength(1);
   });
 
-  it('admin 可以回覆：有回覆時「待回覆」自動改成「已回覆」，並記錄回覆人', async () => {
+  it('admin 可以回覆：有回覆時「待回覆」自動改成「回覆草稿」，並記錄回覆人', async () => {
     const q = await ask('client-a@example.com');
     state.email = 'admin@example.com';
     const res = await replyFeedbackAction(q.id, { reply: '依合約第 3 條', status: 'pending' });
     expect(res.success).toBe(true);
     const row: Row = state.rows[0];
     expect(row.reply).toBe('依合約第 3 條');
-    expect(row.status).toBe('answered');
+    expect(row.status).toBe('reply_draft');
     expect(row.replied_by).toBe('u-admin');
     expect(row.replied_at).toBeTruthy();
     if (res.success) expect(res.data.repliedByName).toBe('管理者');
@@ -215,5 +219,133 @@ describe('問題回饋：server action 權限', () => {
     const q = await ask('client-a@example.com');
     state.email = 'admin@example.com';
     expect((await replyFeedbackAction(q.id, { reply: 'x', status: 'done' })).success).toBe(false);
+  });
+});
+
+// ── 回覆草稿：伺服器端對 TPM 隱藏 ─────────────────────────────
+
+describe('回覆草稿：TPM 看不到未發布的回覆', () => {
+  it('monitor 讀取清單時，處理中／回覆草稿的回覆內容不在回傳資料裡；發布後才看得到', async () => {
+    const q1 = await ask('client-a@example.com');
+    const q2 = await ask('client-a@example.com', { ...Q, content: '第二題' });
+    state.email = 'admin@example.com';
+    await replyFeedbackAction(q1.id, { reply: '秘密草稿', status: 'reply_draft' });
+    await replyFeedbackAction(q2.id, { reply: '處理中的回覆', status: 'in_progress' });
+
+    state.email = 'client-a@example.com';
+    const res = await listFeedbackAction('ma-2027');
+    expect(res.success).toBe(true);
+    if (!res.success) return;
+    const json = JSON.stringify(res.data);
+    expect(json).not.toContain('秘密草稿');
+    expect(json).not.toContain('處理中的回覆');
+    expect(json).not.toContain('u-admin');
+    expect(res.data.questions.map((q) => q.status)).toEqual(['reply_draft', 'in_progress']);
+
+    // admin 看得到草稿
+    state.email = 'admin@example.com';
+    const adminView = await listFeedbackAction('ma-2027');
+    if (adminView.success) expect(adminView.data.questions[0].reply).toBe('秘密草稿');
+
+    // 一次發布 → 回覆草稿變已回覆，TPM 才看得到；處理中的不受影響
+    const pub = await publishReplyDraftsAction('ma-2027');
+    expect(pub.success).toBe(true);
+    if (pub.success) expect(pub.data.published).toBe(1);
+    state.email = 'client-a@example.com';
+    const after = await listFeedbackAction('ma-2027');
+    expect(after.success).toBe(true);
+    if (after.success) {
+      expect(after.data.questions[0]).toMatchObject({ status: 'answered', reply: '秘密草稿', repliedByName: '管理者' });
+      expect(after.data.questions[1].reply).toBe('');
+    }
+  });
+
+  it('monitor 不能發布草稿', async () => {
+    state.email = 'client-a@example.com';
+    expect((await publishReplyDraftsAction('ma-2027')).success).toBe(false);
+  });
+});
+
+// ── 匯入回覆 ────────────────────────────────────────────────
+
+const HEADER = ['編號', '提問時間', '提問人', '分類', '頁碼', '急迫性', '問題內容', '狀態', '億威回覆', '回覆人', '回覆時間', 'id', '建議回覆'];
+const blankRow = (p: Partial<ReplyImportRow>): ReplyImportRow => ({ rowNumber: 2, id: '', seq: '', reply: '', suggestedReply: '', status: '', ...p });
+
+describe('匯入回覆：解析與比對（純函式）', () => {
+  it('依標題名稱抓欄位，空白列略過；找不到標題列回報錯誤', () => {
+    const res = rowsFromSheet([HEADER, [1, '', '', '', '', '', '', '已回覆', '回覆', '', '', 'q-1', ''], [], HEADER.map(() => '')]);
+    expect('rows' in res && res.rows).toEqual([{ rowNumber: 2, id: 'q-1', seq: '1', reply: '回覆', suggestedReply: '', status: '已回覆' }]);
+    expect('error' in rowsFromSheet([['a', 'b']])).toBe(true);
+  });
+
+  it('億威回覆優先、否則用建議回覆；沒狀態→回覆草稿；不合法狀態擋下；對不到、重複、略過分別列出', () => {
+    const qs = [1, 2, 3, 4, 5].map((n) => ({ id: `q-${n}`, seq: n, reply: null, status: 'pending' }));
+    const plan = planReplyImport(
+      [
+        blankRow({ rowNumber: 2, seq: '1', reply: '正式回覆', suggestedReply: '建議' }),
+        blankRow({ rowNumber: 3, id: 'q-2', seq: '999', suggestedReply: '建議回覆內容', status: '已回覆' }),
+        blankRow({ rowNumber: 4, seq: '3', reply: 'x', status: '已完成' }),
+        blankRow({ rowNumber: 5, seq: '77', reply: 'x' }),
+        blankRow({ rowNumber: 6, seq: '4' }),
+        blankRow({ rowNumber: 7, seq: '1', reply: '重複' }),
+        blankRow({ rowNumber: 8, seq: '5', reply: '有回覆', status: '待回覆' }),
+      ],
+      qs,
+    );
+    expect(plan.updates.map((u) => [u.seq, u.reply, u.status, u.source])).toEqual([
+      [1, '正式回覆', 'reply_draft', 'reply'],
+      [2, '建議回覆內容', 'answered', 'suggested'], // id 優先於編號
+      [5, '有回覆', 'reply_draft', 'reply'],
+    ]);
+    expect(plan.invalidStatus).toEqual([{ rowNumber: 4, seq: 3, value: '已完成' }]);
+    expect(plan.unmatched).toEqual([{ rowNumber: 5, key: '77' }]);
+    expect(plan.skipped.map((x) => x.seq)).toEqual([4]);
+    expect(plan.duplicates).toEqual([{ rowNumber: 7, seq: 1 }]);
+  });
+});
+
+describe('匯入回覆：server action 權限與寫入', () => {
+  const importRows = (rows: Partial<ReplyImportRow>[]) => rows.map((r, i) => blankRow({ rowNumber: i + 2, ...r }));
+
+  it('monitor 匯入（預覽與寫入）都被拒，資料不變', async () => {
+    const q = await ask('client-a@example.com');
+    state.email = 'client-a@example.com';
+    const rows = importRows([{ id: q.id, reply: '自己回覆', status: '已回覆' }]);
+    for (const res of [await previewReplyImportAction('ma-2027', rows), await applyReplyImportAction('ma-2027', rows)]) {
+      expect(res.success).toBe(false);
+      if (!res.success) expect(res.message).toContain('管理者與億威 PM');
+    }
+    expect(state.rows[0]).toMatchObject({ reply: null, status: 'pending' });
+  });
+
+  it('不合法的狀態被擋下不寫入；其他列照規則寫入，記錄回覆人並每題一筆修改履歷', async () => {
+    const q1 = await ask('client-a@example.com');
+    const q2 = await ask('client-b@example.com', { ...Q, content: '第二題' });
+    const q3 = await ask('client-b@example.com', { ...Q, content: '第三題' });
+    state.email = 'pm@example.com';
+    state.audits = [];
+    const rows = importRows([
+      { seq: String(q1.seq), suggestedReply: 'Claude 擬的回覆' },
+      { id: q2.id, reply: '正式回覆', status: '列入簡報修改' },
+      { seq: String(q3.seq), reply: '不該寫入', status: 'done' },
+      { seq: '404', reply: '對不到' },
+    ]);
+    const preview = await previewReplyImportAction('ma-2027', rows);
+    expect(preview.success).toBe(true);
+    if (preview.success) {
+      expect(preview.data.updates).toHaveLength(2);
+      expect(preview.data.invalidStatus.map((x) => x.seq)).toEqual([q3.seq]);
+      expect(preview.data.unmatched.map((x) => x.key)).toEqual(['404']);
+    }
+    expect(state.rows.every((r) => r.reply === null)).toBe(true); // 預覽不寫入
+
+    const res = await applyReplyImportAction('ma-2027', rows);
+    expect(res.success).toBe(true);
+    if (res.success) expect(res.data.updated).toBe(2);
+    expect(state.rows[0]).toMatchObject({ reply: 'Claude 擬的回覆', status: 'reply_draft', replied_by: 'u-pm' });
+    expect(state.rows[1]).toMatchObject({ reply: '正式回覆', status: 'slide_revision', replied_by: 'u-pm' });
+    expect(state.rows[1].replied_at).toBeTruthy();
+    expect(state.rows[2]).toMatchObject({ reply: null, status: 'pending' });
+    expect(state.audits.filter((a) => a.actionLabel === '問題回饋：匯入回覆')).toHaveLength(2);
   });
 });

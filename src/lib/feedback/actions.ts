@@ -26,8 +26,10 @@ import {
   categoryLabel,
   isCategory,
   isPriority,
+  isPublishedStatus,
   isStatus,
   statusLabel,
+  type FeedbackStatus,
   type FeedbackQuestion,
   type FeedbackResult,
   type FeedbackViewer,
@@ -41,6 +43,7 @@ import {
   canViewFeedback,
   type FeedbackRole,
 } from './permissions';
+import { planReplyImport, sanitizeImportRows, type ReplyImportPlan } from './import';
 import * as store from './store';
 import type { FeedbackRow, FeedbackUserRow } from './store';
 
@@ -111,9 +114,14 @@ async function audit(actor: Actor, label: string, summary: string, row: Pick<Fee
   });
 }
 
-function toQuestion(r: FeedbackRow, users: Map<string, FeedbackUserRow>): FeedbackQuestion {
+/**
+ * canSeeDrafts＝false（燁輝 TPM 等不能回覆的角色）時，未發布狀態（待回覆、處理中、回覆草稿）的
+ * 回覆內容、回覆人、回覆時間一律清空 —— 在伺服器端過濾，草稿不會傳到瀏覽器。
+ */
+function toQuestion(r: FeedbackRow, users: Map<string, FeedbackUserRow>, canSeeDrafts: boolean): FeedbackQuestion {
   const asker = users.get(r.created_by);
-  const replier = r.replied_by ? users.get(r.replied_by) : undefined;
+  const visible = canSeeDrafts || isPublishedStatus(r.status);
+  const replier = visible && r.replied_by ? users.get(r.replied_by) : undefined;
   return {
     id: r.id,
     seq: Number(r.seq),
@@ -126,19 +134,21 @@ function toQuestion(r: FeedbackRow, users: Map<string, FeedbackUserRow>): Feedba
     priority: isPriority(r.priority) ? r.priority : 'normal',
     content: r.content,
     status: isStatus(r.status) ? r.status : 'pending',
-    reply: r.reply || '',
-    repliedBy: r.replied_by,
-    repliedByName: replier?.displayName || replier?.email || (r.replied_by === 'admin-master' ? 'admin' : r.replied_by ? '（已移除的帳號）' : ''),
-    repliedAt: r.replied_at,
+    reply: visible ? r.reply || '' : '',
+    repliedBy: visible ? r.replied_by : null,
+    repliedByName: !visible
+      ? ''
+      : replier?.displayName || replier?.email || (r.replied_by === 'admin-master' ? 'admin' : r.replied_by ? '（已移除的帳號）' : ''),
+    repliedAt: visible ? r.replied_at : null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
 }
 
-async function hydrate(rows: FeedbackRow[]): Promise<FeedbackQuestion[]> {
+async function hydrate(rows: FeedbackRow[], canSeeDrafts: boolean): Promise<FeedbackQuestion[]> {
   const users = await store.findUsersByUids(rows.flatMap((r) => [r.created_by, r.replied_by || '']));
   const map = new Map(users.map((u) => [u.uid, u]));
-  return rows.map((r) => toQuestion(r, map));
+  return rows.map((r) => toQuestion(r, map, canSeeDrafts));
 }
 
 interface QuestionInput {
@@ -170,7 +180,7 @@ export async function listFeedbackAction(topic?: string): Promise<FeedbackResult
   const t = cleanTopic(topic);
   if (!t) return deny('找不到這個主題');
   try {
-    const questions = await hydrate(await store.listQuestions(t));
+    const questions = await hydrate(await store.listQuestions(t), canReplyFeedback(auth.actor.role));
     const { actor } = auth;
     return {
       success: true,
@@ -192,7 +202,7 @@ export async function exportFeedbackAction(topic?: string): Promise<FeedbackResu
   const t = cleanTopic(topic);
   if (!t) return deny('找不到這個主題');
   try {
-    return { success: true, data: await hydrate(await store.listQuestions(t)) };
+    return { success: true, data: await hydrate(await store.listQuestions(t), true) };
   } catch (e) {
     return fail(e, '匯出失敗');
   }
@@ -222,7 +232,7 @@ export async function createFeedbackAction(topic: string, input: QuestionInput):
     });
     await audit(actor, '問題回饋：新增問題', `[${categoryLabel(row.category)}] ${row.content.slice(0, 80)}`, row);
     revalidate();
-    const [q] = await hydrate([row]);
+    const [q] = await hydrate([row], canReplyFeedback(actor.role));
     return { success: true, data: q, message: `已送出問題 #${row.seq}` };
   } catch (e) {
     return fail(e, '送出問題失敗');
@@ -246,7 +256,7 @@ export async function updateOwnFeedbackAction(id: string, input: QuestionInput):
     if (!row) return deny('億威已處理或回覆，無法再修改');
     await audit(actor, '問題回饋：修改問題', `#${row.seq} 內容由「${existing.content.slice(0, 60)}」改為「${row.content.slice(0, 60)}」`, row);
     revalidate();
-    const [q] = await hydrate([row]);
+    const [q] = await hydrate([row], canReplyFeedback(actor.role));
     return { success: true, data: q, message: '已更新問題' };
   } catch (e) {
     return fail(e, '修改問題失敗');
@@ -277,6 +287,25 @@ export async function deleteFeedbackAction(id: string): Promise<FeedbackResult<{
 
 // ── 億威：回覆／改狀態 ───────────────────────────────────────
 
+/**
+ * 回覆／改狀態的寫入內容。回覆內容有改、或從未發布改為發布（已回覆／列入簡報修改）時，
+ * 記錄 replied_by／replied_at（＝最後撰寫或發布的人與時間）。
+ */
+function buildReplyPatch(existing: FeedbackRow, reply: string, status: FeedbackStatus, actor: Actor, now: string) {
+  const replyChanged = reply !== (existing.reply || '');
+  const publishing = isPublishedStatus(status) && !isPublishedStatus(existing.status);
+  const patch: Partial<FeedbackRow> = { status, updated_at: now };
+  if (replyChanged) patch.reply = reply || null;
+  if (replyChanged || (publishing && reply)) {
+    patch.replied_by = reply ? actor.uid : null;
+    patch.replied_at = reply ? now : null;
+  }
+  const parts: string[] = [];
+  if (existing.status !== status) parts.push(`狀態：${statusLabel(existing.status)} → ${statusLabel(status)}`);
+  if (replyChanged) parts.push(reply ? `回覆：${reply.slice(0, 80)}` : '清除回覆');
+  return { patch, summary: parts.join('；') || '無變更' };
+}
+
 export async function replyFeedbackAction(id: string, input: { reply: string; status: string }): Promise<FeedbackResult<FeedbackQuestion>> {
   const auth = await resolveActor();
   if (!auth.ok) return needLoginOr(auth);
@@ -286,29 +315,107 @@ export async function replyFeedbackAction(id: string, input: { reply: string; st
   if (!isStatus(input.status)) return deny('狀態不正確');
   const reply = typeof input.reply === 'string' ? input.reply.trim() : '';
   if (reply.length > FEEDBACK_REPLY_MAX) return deny(`回覆請在 ${FEEDBACK_REPLY_MAX} 字以內`);
-  // 有填回覆但狀態還是「待回覆」→ 自動改成「已回覆」
-  const status = reply && input.status === 'pending' ? 'answered' : input.status;
+  // 有填回覆但狀態還是「待回覆」→ 自動改成「回覆草稿」（TPM 還看不到，確認後再發布）
+  const status: FeedbackStatus = reply && input.status === 'pending' ? 'reply_draft' : input.status;
   try {
     const existing = await store.getQuestion(String(id));
     if (!existing) return deny('找不到這個問題');
     const now = new Date().toISOString();
-    const replyChanged = reply !== (existing.reply || '');
-    const patch: Partial<FeedbackRow> = { status, updated_at: now };
-    if (replyChanged) {
-      patch.reply = reply || null;
-      patch.replied_by = reply ? actor.uid : null;
-      patch.replied_at = reply ? now : null;
-    }
+    const { patch, summary } = buildReplyPatch(existing, reply, status, actor, now);
     const row = await store.updateQuestion(existing.id, patch);
     if (!row) return deny('找不到這個問題');
-    const parts: string[] = [];
-    if (existing.status !== status) parts.push(`狀態：${statusLabel(existing.status)} → ${statusLabel(status)}`);
-    if (replyChanged) parts.push(reply ? `回覆：${reply.slice(0, 80)}` : '清除回覆');
-    await audit(actor, '問題回饋：億威回覆', `#${row.seq} ${parts.join('；') || '無變更'}`, row);
+    await audit(actor, '問題回饋：億威回覆', `#${row.seq} ${summary}`, row);
     revalidate();
-    const [q] = await hydrate([row]);
+    const [q] = await hydrate([row], canReplyFeedback(actor.role));
     return { success: true, data: q, message: '已儲存回覆' };
   } catch (e) {
     return fail(e, '儲存回覆失敗');
+  }
+}
+
+// ── 億威：匯入回覆（Excel）＋一次發布草稿 ─────────────────────
+
+type ImportContext =
+  | { error: { success: false; message: string; needLogin?: boolean } }
+  | { actor: Actor; plan: ReplyImportPlan; existing: Map<string, FeedbackRow> };
+
+async function planImport(topic: unknown, rows: unknown): Promise<ImportContext> {
+  const auth = await resolveActor();
+  if (!auth.ok) return { error: needLoginOr(auth) };
+  if (!canReplyFeedback(auth.actor.role)) return { error: deny('只有管理者與億威 PM 可以匯入回覆') };
+  const t = cleanTopic(topic);
+  if (!t) return { error: deny('找不到這個主題') };
+  const clean = sanitizeImportRows(rows);
+  if (!clean) return { error: deny('匯入資料格式錯誤或列數過多') };
+  const existing = await store.listQuestions(t);
+  const plan = planReplyImport(
+    clean,
+    existing.map((r) => ({ id: r.id, seq: Number(r.seq), reply: r.reply, status: r.status })),
+  );
+  return { actor: auth.actor, plan, existing: new Map(existing.map((r) => [r.id, r])) };
+}
+
+/** 預覽：不寫入，只回傳將更新幾題、哪些編號對不到、哪些狀態不合法 */
+export async function previewReplyImportAction(topic: string, rows: unknown): Promise<FeedbackResult<ReplyImportPlan>> {
+  try {
+    const r = await planImport(topic, rows);
+    if ('error' in r) return r.error;
+    return { success: true, data: r.plan };
+  } catch (e) {
+    return fail(e, '預覽匯入失敗');
+  }
+}
+
+/** 確認匯入：伺服器重新比對一次（不採信前端的預覽結果），只寫入合法的列；每題一筆修改履歷 */
+export async function applyReplyImportAction(
+  topic: string,
+  rows: unknown,
+): Promise<FeedbackResult<{ updated: number; plan: ReplyImportPlan }>> {
+  try {
+    const r = await planImport(topic, rows);
+    if ('error' in r) return r.error;
+    const { actor, plan, existing } = r;
+    const now = new Date().toISOString();
+    let updated = 0;
+    for (const u of plan.updates) {
+      const before = existing.get(u.id);
+      if (!before) continue;
+      const { patch, summary } = buildReplyPatch(before, u.reply, u.status, actor, now);
+      const row = await store.updateQuestion(u.id, patch);
+      if (!row) continue;
+      updated++;
+      const src = u.source === 'suggested' ? '（採用建議回覆）' : '';
+      await audit(actor, '問題回饋：匯入回覆', `#${row.seq} ${summary}${src}`, row);
+    }
+    revalidate();
+    return { success: true, data: { updated, plan }, message: `已匯入 ${updated} 題` };
+  } catch (e) {
+    return fail(e, '匯入回覆失敗');
+  }
+}
+
+/** 一次發布：把所有有內容的「回覆草稿」改為「已回覆」，TPM 才看得到 */
+export async function publishReplyDraftsAction(topic: string): Promise<FeedbackResult<{ published: number }>> {
+  const auth = await resolveActor();
+  if (!auth.ok) return needLoginOr(auth);
+  const { actor } = auth;
+  if (!canReplyFeedback(actor.role)) return deny('只有管理者與億威 PM 可以發布回覆');
+  const t = cleanTopic(topic);
+  if (!t) return deny('找不到這個主題');
+  try {
+    const drafts = (await store.listQuestions(t)).filter((r) => r.status === 'reply_draft' && (r.reply || '').trim());
+    const now = new Date().toISOString();
+    let published = 0;
+    for (const d of drafts) {
+      const { patch, summary } = buildReplyPatch(d, d.reply || '', 'answered', actor, now);
+      const row = await store.updateQuestion(d.id, patch);
+      if (!row) continue;
+      published++;
+      await audit(actor, '問題回饋：發布回覆', `#${row.seq} ${summary}`, row);
+    }
+    revalidate();
+    return { success: true, data: { published }, message: published ? `已發布 ${published} 題回覆` : '沒有可發布的回覆草稿' };
+  } catch (e) {
+    return fail(e, '發布回覆失敗');
   }
 }

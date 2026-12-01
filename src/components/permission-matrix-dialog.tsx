@@ -102,8 +102,8 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
         monitor: { type: 'partial', text: '檢視＋提問\n(不可回覆)' },
         execution: { type: 'view', text: '僅能檢視' },
-        management: { type: 'manage', text: '回覆、改狀態、匯出\n(不可提問)' },
-        admin: { type: 'manage', text: '回覆、改狀態、匯出\n(不可提問)' },
+        management: { type: 'manage', text: '回覆、改狀態、匯出／匯入\n(不可提問)' },
+        admin: { type: 'manage', text: '回覆、改狀態、匯出／匯入\n(不可提問)' },
       },
     },
     {

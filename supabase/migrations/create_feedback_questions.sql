@@ -8,9 +8,10 @@
 --
 -- 權限（RLS）：本表內容是客戶提問，不開放匿名讀取 → 讀寫都只允許 service_role（server action）。
 --   誰能新增／修改／刪除／回覆，在 server action 檢查（src/lib/feedback/permissions.ts）：
---     - 所有登入者（非訪客）：可看清單、可提問
---     - 提問人：只能修改／刪除自己「還沒被回覆」的問題
---     - admin、億威 PM（management）：可回覆、改狀態、匯出 Excel
+--     - 所有登入者（非訪客）：可看清單
+--     - 只有燁輝 TPM（monitor）可以提問；只能修改／刪除自己「還沒被回覆」的問題
+--     - admin、億威 PM（management）：可回覆、改狀態、匯出 Excel、匯入回覆、發布草稿
+--     - 回覆草稿（reply_draft）等未發布狀態的回覆內容不回傳給 TPM
 --
 -- 這個檔案可以重複執行（IF NOT EXISTS／DROP POLICY IF EXISTS）。
 -- ============================================================
@@ -27,13 +28,20 @@ CREATE TABLE IF NOT EXISTS public.feedback_questions (
   slide_page TEXT,                                     -- 簡報頁碼（自由填，例：12、12-14）
   priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'pre_meeting')),
   content TEXT NOT NULL CHECK (char_length(content) BETWEEN 1 AND 4000),
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'answered', 'slide_revision')),
+  status TEXT NOT NULL DEFAULT 'pending',              -- 合法值見下方 feedback_questions_status_check
   reply TEXT,
   replied_by TEXT,                                     -- 回覆人 users.uid
   replied_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 狀態：待回覆／處理中／回覆草稿／已回覆／列入簡報修改。
+-- reply_draft（回覆草稿）與 pending、in_progress 的回覆內容不會給 TPM 看（server action 過濾）。
+-- 用 DROP + ADD，舊版（沒有 reply_draft）已執行過的資料庫重跑這個檔案也會更新。
+ALTER TABLE public.feedback_questions DROP CONSTRAINT IF EXISTS feedback_questions_status_check;
+ALTER TABLE public.feedback_questions ADD CONSTRAINT feedback_questions_status_check
+  CHECK (status IN ('pending', 'in_progress', 'reply_draft', 'answered', 'slide_revision'));
 
 CREATE INDEX IF NOT EXISTS idx_feedback_questions_topic ON public.feedback_questions(topic, created_at);
 CREATE INDEX IF NOT EXISTS idx_feedback_questions_created_by ON public.feedback_questions(created_by);
