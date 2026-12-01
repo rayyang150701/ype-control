@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeAdminAi } from '@/lib/module-access-server';
 import { getActionItems, getFullProjects } from '@/lib/actions';
 import { differenceInCalendarDays } from 'date-fns';
 
@@ -135,6 +136,10 @@ function generateExpertResponse(
 }
 
 export async function POST(request: NextRequest) {
+  const access = await authorizeAdminAi();
+  if (!access.ok) {
+    return NextResponse.json({ success: false, error: access.message, message: access.message }, { status: access.status });
+  }
   try {
     const body = await request.json().catch(() => ({}));
     const { projectId, messages = [], customApiKey, customProvider, customModel } = body;
