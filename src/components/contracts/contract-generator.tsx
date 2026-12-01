@@ -16,7 +16,7 @@ interface DraftResult {
   files: DraftFile[];
   summary: {
     projectName: string; amount: string; deliveryDate: string; signDate: string; payments: string[];
-    items: number; functionChecks: number; fieldTests: number; extraClauses: number;
+    hardwareItems: number; functionChecks: number; quotePages: number; fieldTests: number; extraClauses: number;
   };
   warnings: string[];
 }
@@ -79,7 +79,7 @@ export function ContractGenerator() {
       <div>
         <h1 className="text-2xl font-bold text-slate-800">📝 合約草稿產生器</h1>
         <p className="mt-1 text-sm text-slate-500">
-          上傳簽呈，AI 依制式合約範本直接產出「買賣合約書」與「驗收紀錄表」Word 草稿，細節請 PM 在 Word 裡確認修改。
+          上傳簽呈，AI 依制式合約範本產出「買賣合約書」（附件一報價單、附件二硬體驗收表、附件三軟體／功能驗收表）與兩份驗收單 Word 草稿，細節請 PM 在 Word 裡確認修改。
         </p>
       </div>
 
@@ -109,7 +109,7 @@ export function ContractGenerator() {
 
       {result && s && (
         <section className="space-y-4 rounded-xl border border-blue-200 bg-blue-50/40 p-5 shadow-sm">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             {result.files.map((f) => (
               <button key={f.label} type="button"
                 onClick={() => saveFile(f.url, f.fileName).catch((e) => toast({ title: e.message, variant: 'destructive' }))}
@@ -125,7 +125,7 @@ export function ContractGenerator() {
             </div>
             {s.payments.map((p) => <div key={p}>{p}</div>)}
             <div>
-              硬體／軟體品項 {s.items} 項｜功能驗收 {s.functionChecks} 項｜現場實測 {s.fieldTests} 處
+              附件一報價單 {s.quotePages ? `${s.quotePages} 頁` : '未放入'}｜附件二硬體 {s.hardwareItems} 項｜附件三功能驗收 {s.functionChecks} 項｜現場實測 {s.fieldTests} 處
               {s.extraClauses > 0 && `｜額外條款 ${s.extraClauses} 條`}
             </div>
           </div>

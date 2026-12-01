@@ -3,8 +3,9 @@ import { createClient } from '@/lib/supabase/server';
 // 私有 bucket：範本、上傳的簽呈、產出的草稿都放這裡（不放進公開 repo）
 export const CONTRACT_BUCKET = 'contract-drafts';
 export const TEMPLATE_PATHS = {
-  contract: 'templates/contract_template.docx',
-  acceptance: 'templates/acceptance_template.docx',
+  contract: 'templates/contract_template_v2.docx', // 附件一報價單、附件二硬體、附件三軟體／功能
+  hardwareAcceptance: 'templates/acceptance_hardware_template.docx', // 附件二：硬體驗收單（第一期款）
+  functionAcceptance: 'templates/acceptance_function_template.docx', // 附件三：軟體／功能驗收單（第二期款）
 } as const;
 export const MAX_PETITION_BYTES = 30 * 1024 * 1024;
 export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';

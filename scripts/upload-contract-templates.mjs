@@ -1,7 +1,7 @@
 // 上傳／更新合約產生器的範本到 Supabase Storage（私有 bucket）。
 // 範本含客戶資料與公司條款，不放進 repo；請放在本機資料夾後執行：
 //   node scripts/upload-contract-templates.mjs <範本資料夾>
-// 資料夾內需有 contract_template.docx、acceptance_template.docx（可只放要更新的那一份）。
+// 資料夾內需有 contract_template_v2.docx、acceptance_hardware_template.docx、acceptance_function_template.docx（可只放要更新的）。
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import { existsSync, readFileSync } from 'fs';
@@ -30,7 +30,7 @@ if (!bucket) {
 }
 
 let n = 0;
-for (const name of ['contract_template.docx', 'acceptance_template.docx']) {
+for (const name of ['contract_template_v2.docx', 'acceptance_hardware_template.docx', 'acceptance_function_template.docx']) {
   const file = join(dir, name);
   if (!existsSync(file)) continue;
   const { error } = await supabase.storage.from(BUCKET).upload(`templates/${name}`, readFileSync(file), { contentType: DOCX, upsert: true });
