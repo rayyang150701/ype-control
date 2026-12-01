@@ -252,6 +252,13 @@ export const columns = ({ onEdit, onResetPassword, isSuperAdmin }: ColumnsProps)
           </Badge>
         );
       }
+      if (role === 'tpm_admin') {
+        return (
+          <Badge className="bg-sky-700 hover:bg-sky-800 text-white font-medium text-xs border-sky-800 shadow-2xs">
+            🛡️ 燁輝/管理者
+          </Badge>
+        );
+      }
       if (role === 'monitor') {
         return (
           <Badge className="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs border-blue-700 shadow-2xs">

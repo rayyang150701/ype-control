@@ -52,3 +52,55 @@ export function isAdminAccount(user: { role?: string | null; department?: string
   if (email === 'admin@emmt.com.tw' || email === 'jamesyang@emmt.com.tw') return true;
   return (user.department || '').trim().toUpperCase() !== 'PM';
 }
+
+// ── 帳號管理範圍（2026-12-01 新增「燁輝/管理者」tpm_admin）────────────────
+//
+// - 管理者（isAdminAccount）：可管理所有帳號（原本行為）。
+// - 燁輝/管理者（users.role = 'tpm_admin'）：本身權限與「燁輝/其他」相同，另外可以管理「燁輝一般帳號」：
+//     新增（角色固定燁輝/其他、公司固定燁輝、email 必須是 @yiehphui.com.tw）、編輯、改／重設密碼、刪除。
+//   碰不到億威任何部門、PM、管理者，也碰不到其他燁輝/管理者與自己的帳號（自己的密碼從右上角改）。
+//   刪除只刪帳號，該帳號提過的 MA回饋等資料保留。
+// - 所有人都可以改自己的密碼。
+
+export const TPM_ADMIN_ROLE = 'tpm_admin';
+export const YIEHPHUI_COMPANY = '燁輝';
+export const YIEHPHUI_EMAIL_DOMAIN = '@yiehphui.com.tw';
+
+export type AccountScope = 'all' | 'yiehphui' | 'none';
+
+export function isTpmAdminRole(role?: string | null): boolean {
+  return norm(role) === TPM_ADMIN_ROLE;
+}
+
+export function accountScopeOf(user: { role?: string | null; department?: string | null; email?: string | null }): AccountScope {
+  if (isAdminAccount(user)) return 'all';
+  if (isTpmAdminRole(user.role)) return 'yiehphui';
+  return 'none';
+}
+
+export function isYiehphuiEmail(email?: string | null): boolean {
+  const e = norm(email);
+  return e.length > YIEHPHUI_EMAIL_DOMAIN.length && e.endsWith(YIEHPHUI_EMAIL_DOMAIN);
+}
+
+/** 燁輝/管理者可以管理的帳號：公司別＝燁輝、email＝@yiehphui.com.tw、角色是一般燁輝帳號（不含燁輝/管理者） */
+export function isManagedYiehphuiAccount(target: {
+  role?: string | null;
+  department?: string | null;
+  email?: string | null;
+  clientName?: string | null;
+}): boolean {
+  if ((target.clientName || '').trim() !== YIEHPHUI_COMPANY) return false;
+  if (!isYiehphuiEmail(target.email)) return false;
+  const raw = norm(target.role);
+  if (raw === 'monitor' || raw === 'viewer') return true;
+  // 舊版 editor：部門 PM 的是億威 PM，其餘視同燁輝一般帳號
+  return raw === 'editor' && (target.department || '').trim().toUpperCase() !== 'PM';
+}
+
+/** 能不能對這個帳號做管理動作（編輯、改密碼、刪除）。self＝目標就是自己 */
+export function canManageAccount(scope: AccountScope, target: Parameters<typeof isManagedYiehphuiAccount>[0], self: boolean): boolean {
+  if (scope === 'all') return true;
+  if (scope === 'yiehphui') return !self && isManagedYiehphuiAccount(target);
+  return false;
+}

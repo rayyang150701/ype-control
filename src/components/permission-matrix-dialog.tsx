@@ -14,6 +14,8 @@ import { Badge } from '@/components/ui/badge';
 import { PLAN_EDIT_POLICY, planEditPolicyText } from '@/lib/review/permissions';
 import { CONTRACTS_EXTRA_EMAILS, PROJECT_REVIEW_ACCESS } from '@/lib/module-access';
 
+type MatrixRole = NormalizedRole | 'tpm_admin';
+
 type MatrixCell = { type: 'view' | 'manage' | 'none' | 'partial'; text: string };
 
 /** 計畫排程：專案檢討只開放管理者時一律只有管理者；之後放寬再依 PLAN_EDIT_POLICY 顯示 */
@@ -42,19 +44,22 @@ interface PermissionMatrixDialogProps {
 }
 
 export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDialogProps) {
-  const { role, roleInfo, currentUser } = useAdmin();
+  const { role, roleInfo, currentUser, isTpmAdmin } = useAdmin();
+  // 燁輝/管理者模組權限沿用燁輝/其他，但在表上獨立一欄
+  const currentKey: MatrixRole = isTpmAdmin ? 'tpm_admin' : role;
 
   // 角色清單定義
-  const columns: { key: NormalizedRole; enLabel: string; zhLabel: string }[] = [
+  const columns: { key: MatrixRole; enLabel: string; zhLabel: string }[] = [
     { key: 'guest', enLabel: 'Guest', zhLabel: '訪客' },
     { key: 'monitor', enLabel: 'Monitor', zhLabel: '燁輝/其他' },
+    { key: 'tpm_admin', enLabel: 'TPM Admin', zhLabel: '燁輝/管理者' },
     { key: 'execution', enLabel: 'Execution', zhLabel: '億威各部門' },
     { key: 'management', enLabel: 'Management', zhLabel: '億威PM' },
     { key: 'admin', enLabel: 'Admin', zhLabel: '管理者' },
   ];
 
   // 模組權限矩陣列定義（完全符合權限管制表）
-  const matrixRows: { category: string; note?: string; permissions: Record<NormalizedRole, MatrixCell> }[] = [
+  const matrixRows: { category: string; note?: string; permissions: Record<NormalizedRole, MatrixCell> & { tpm_admin?: MatrixCell } }[] = [
     {
       category: '燁輝進度管制表',
       permissions: {
@@ -154,6 +159,18 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
         admin: { type: 'manage', text: '完全管理' },
       },
     },
+    {
+      category: '帳號管理',
+      note: '新增帳號、編輯、設定／重設密碼、刪除帳號（每個人都可以從右上角改自己的密碼）',
+      permissions: {
+        guest: { type: 'none', text: '無法使用' },
+        monitor: { type: 'none', text: '無法使用' },
+        tpm_admin: { type: 'partial', text: '僅燁輝帳號\n(新增一律為燁輝/其他；\n不可動億威、PM、管理者)' },
+        execution: { type: 'none', text: '無法使用' },
+        management: { type: 'none', text: '無法使用' },
+        admin: { type: 'manage', text: '全部帳號\n完全管理' },
+      },
+    },
   ];
 
   return (
@@ -169,7 +186,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
             </DialogTitle>
           </div>
           <DialogDescription className="text-xs text-slate-500">
-            針對 5 大帳號類別於各系統模組之檢視、操作、編輯與圖示呈現規範。
+            針對 6 大帳號類別於各系統模組之檢視、操作、編輯與圖示呈現規範。
           </DialogDescription>
         </DialogHeader>
 
@@ -217,7 +234,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
                   權限類別
                 </th>
                 <th
-                  colSpan={5}
+                  colSpan={columns.length}
                   className="py-2 px-3 text-slate-900 font-bold tracking-widest border-b border-slate-300"
                 >
                   帳號類別
@@ -226,7 +243,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
               {/* 表頭第 2 列：英文角色分類 */}
               <tr className="bg-[#d2effd] text-slate-800 font-semibold border-b border-slate-300">
                 {columns.map((col) => {
-                  const isCurrent = col.key === role;
+                  const isCurrent = col.key === currentKey;
                   return (
                     <th
                       key={col.key}
@@ -252,7 +269,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
                   定義角色
                 </th>
                 {columns.map((col) => {
-                  const isCurrent = col.key === role;
+                  const isCurrent = col.key === currentKey;
                   return (
                     <th
                       key={col.key}
@@ -276,8 +293,8 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
                   </td>
                   {/* 5 大角色權限 */}
                   {columns.map((col) => {
-                    const perm = row.permissions[col.key];
-                    const isCurrent = col.key === role;
+                    const perm = (col.key === 'tpm_admin' ? row.permissions.tpm_admin ?? row.permissions.monitor : row.permissions[col.key]) as MatrixCell;
+                    const isCurrent = col.key === currentKey;
 
                     let textClass = 'text-slate-700';
                     let bgCol = isCurrent ? 'bg-blue-50/40' : '';
@@ -354,6 +371,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
             <li><strong>Admin (管理者)</strong>：admin@emmt.com.tw、jamesyang@emmt.com.tw（PM Tracker、專案檢討、專案 KM／MAP 與系統後台目前僅管理者可用）</li>
             <li><strong>Management (億威 PM)</strong>：Winona、Albee、Bella、Gary（負責專案待辦、行程、MA回饋回覆；合約生成工具目前僅開放 Winona）</li>
             <li><strong>Execution (億威各部門)</strong>：潘科南、蔡孟廷、張家豪、阿貴、Billy、Willy（負責專案行程執行）</li>
+            <li><strong>TPM Admin (燁輝/管理者)</strong>：由管理者指定的燁輝窗口；具燁輝/其他全部權限，另可管理燁輝帳號（新增、改密碼、刪除），無法變更億威、PM、管理者帳號；刪除帳號時該帳號的 MA回饋等資料保留</li>
             <li><strong>Monitor (燁輝/其他)</strong>：燁輝 TPM 窗口群（胡春如、許家豪、賴冠廷等）與外部合作夥伴（朱部長等）</li>
             <li><strong>Guest (訪客)</strong>：未登入或訪客帳號（全站強制登入，無法檢視任何頁籤）</li>
           </ul>
