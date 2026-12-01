@@ -168,6 +168,8 @@ export function AIAnalysisDialog({
       const json = await res.json();
       if (json.success && json.analysis) {
         setReportData(json.analysis);
+      } else {
+        toast({ title: 'AI 分析異常', description: json.message || '無法取得診斷報告', variant: 'destructive' });
       }
     } catch (err) {
       console.error('執行 AI 分析失敗:', err);

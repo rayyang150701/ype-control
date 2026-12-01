@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { authorizeAdminAi } from '@/lib/module-access-server';
 import { getClients, getUsers } from '@/lib/actions';
 import { getAiTodoScope } from '@/lib/ai-todo-data';
 import { AI_TODO_MAX_CHARS, buildAiTodoPrompt, isValidDate, normalizeAiTodo, taipeiToday } from '@/lib/ai-todo';
@@ -48,6 +49,10 @@ async function callModel(system: string, text: string): Promise<string> {
 }
 
 export async function POST(request: NextRequest) {
+  const access = await authorizeAdminAi();
+  if (!access.ok) {
+    return NextResponse.json({ success: false, error: access.message, message: access.message }, { status: access.status });
+  }
   const body = await request.json().catch(() => null);
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
   if (!text) return NextResponse.json({ error: '請先貼上或口述內容' }, { status: 400 });

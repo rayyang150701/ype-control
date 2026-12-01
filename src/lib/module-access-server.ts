@@ -40,3 +40,11 @@ export async function authorizePmTracker(): Promise<SessionAccess> {
   if (access.isAdmin) return access;
   return { ok: false, status: 403, message: 'EMMT PM Tracker 目前僅開放管理者使用' };
 }
+
+/** AI 分析、AI 智慧診斷、AI 快速輸入：只開放管理者（畫面上同樣只有管理者看得到） */
+export async function authorizeAdminAi(): Promise<SessionAccess> {
+  const access = await getSessionAccess();
+  if (!access.ok) return access;
+  if (access.isAdmin) return access;
+  return { ok: false, status: 403, message: 'AI 分析功能目前僅開放管理者使用' };
+}
