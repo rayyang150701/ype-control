@@ -409,7 +409,7 @@ export function Header() {
             </Link>
           )}
 
-          {/* 4-1. 問題回饋（2026-12 MA 年度整合提案）- 燁輝 TPM 提問；管理者與億威 PM 回覆、匯出 */}
+          {/* 4-1. MA回饋（/feedback，2026-12 MA 年度整合提案）- 燁輝 TPM 提問；管理者與億威 PM 回覆、匯出 */}
           {permissions.feedback.canView && (
             <Link
               href="/feedback"
@@ -420,7 +420,7 @@ export function Header() {
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
               }`}
             >
-              <span>💬 問題回饋</span>
+              <span>💬 MA回饋</span>
             </Link>
           )}
 
@@ -496,7 +496,7 @@ export function Header() {
             : pathname.startsWith('/project-review')
             ? '🗓️ 專案檢討會：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/feedback')
-            ? '💬 問題回饋：對提案／簡報提問，億威統一回覆'
+            ? '💬 MA回饋：MA 年度整合提案問題回饋，燁輝 TPM 提問、億威統一回覆'
             : pathname.startsWith('/pm-learning')
             ? '🎯 專案-Map：億威電子 PMO 團隊培訓、職能發展與個人工作區'
             : pathname.startsWith('/internal-tasks')
