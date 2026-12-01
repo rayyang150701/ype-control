@@ -5,6 +5,7 @@ export type UserRole =
   | 'management'   // 億威 PM (Management)
   | 'execution'    // 億威各部門 (Execution)
   | 'monitor'      // 燁輝/其他 (Monitor)
+  | 'tpm_admin'    // 燁輝/管理者 (TPM Admin)：燁輝權限＋燁輝帳號管理
   | 'guest'        // 訪客 (Guest)
   | 'super_admin'  // 相容舊資料 (視同 admin)
   | 'editor'       // 相容舊資料

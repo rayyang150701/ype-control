@@ -28,7 +28,7 @@ export function Header() {
   const router = useRouter();
   const pathname = usePathname() || '';
   const { toast } = useToast();
-  const { currentUser, role, roleInfo, permissions, isSuperAdmin, isAdmin, isGuest, isLoginDialogOpen, setIsLoginDialogOpen, logout } = useAdmin();
+  const { currentUser, role, roleInfo, permissions, isSuperAdmin, isAdmin, isGuest, isTpmAdmin, isLoginDialogOpen, setIsLoginDialogOpen, logout } = useAdmin();
   const [isChangeMyPasswordOpen, setIsChangeMyPasswordOpen] = useState(false);
   const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false);
   const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
@@ -270,6 +270,8 @@ export function Header() {
                         ? 'border-indigo-500/40 bg-indigo-50 text-indigo-900 hover:bg-indigo-100'
                         : role === 'execution'
                         ? 'border-emerald-500/40 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+                        : isTpmAdmin
+                        ? 'border-sky-600/50 bg-sky-50 text-sky-900 hover:bg-sky-100'
                         : role === 'monitor'
                         ? 'border-blue-500/40 bg-blue-50 text-blue-900 hover:bg-blue-100'
                         : 'border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -316,6 +318,17 @@ export function Header() {
                           </DropdownMenuItem>
                         </Link>
                       </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
+                    </>
+                  )}
+                  {isTpmAdmin && (
+                    <>
+                      <Link href="/users" passHref>
+                        <DropdownMenuItem className="cursor-pointer text-xs">
+                          <Users className="mr-2 h-4 w-4" />
+                          <span>燁輝帳號管理</span>
+                        </DropdownMenuItem>
+                      </Link>
                       <DropdownMenuSeparator />
                     </>
                   )}
@@ -432,7 +445,7 @@ export function Header() {
           {pathname.startsWith('/clients')
             ? '🏢 客戶維護管理：管理所有合作客戶名單'
             : pathname.startsWith('/users')
-            ? '👥 成員管理：維護系統使用者、所屬客戶與部門'
+            ? (isTpmAdmin ? '🛡️ 燁輝帳號管理：新增、編輯、重設密碼與刪除燁輝帳號' : '👥 成員管理：維護系統使用者、所屬客戶與部門')
             : pathname.startsWith('/schedules')
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
             : pathname.startsWith('/contracts')

@@ -43,7 +43,7 @@ const userSchema = z.object({
   department: z.string().min(1, '部門別為必填'),
   clientName: z.string().min(1, '公司別為必填'),
   role: z.enum(
-    ['admin', 'management', 'execution', 'monitor', 'guest', 'super_admin', 'editor', 'viewer'],
+    ['admin', 'management', 'execution', 'monitor', 'tpm_admin', 'guest', 'super_admin', 'editor', 'viewer'],
     {
       errorMap: () => ({ message: '請選擇一個角色' }),
     }
@@ -92,7 +92,10 @@ interface UserFormProps {
 }
 
 export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFormProps) {
-  const { isSuperAdmin } = useAdmin();
+  const { isSuperAdmin: isMasterAdmin, accountScope } = useAdmin();
+  // 帳號管理權限：管理者全部；燁輝/管理者只能管燁輝帳號（角色、公司別固定）
+  const isSuperAdmin = accountScope !== 'none';
+  const isYiehphuiScope = accountScope === 'yiehphui';
   const [isPending, startTransition] = useTransition();
   const { toast } = useToast();
   const isEditMode = !!initialData;
@@ -117,7 +120,7 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
           password: '',
           department: '',
           clientName: '燁輝',
-          role: 'editor',
+          role: isYiehphuiScope ? 'monitor' : 'editor',
           status: 'active',
         },
   });
@@ -147,6 +150,15 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
         form.setError('password', { message: '如需重設密碼，至少需 6 個字元' });
         return;
       }
+    }
+
+    if (isYiehphuiScope) {
+      if (!cleanEmail.toLowerCase().endsWith('@yiehphui.com.tw')) {
+        form.setError('email', { message: '燁輝帳號的電子郵件必須是 @yiehphui.com.tw' });
+        return;
+      }
+      data.role = 'monitor';
+      data.clientName = '燁輝';
     }
 
     const finalUsername = data.username?.trim() || cleanEmail || data.displayName.trim();
@@ -201,7 +213,7 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl">
-            {isEditMode ? '編輯成員與權限' : '新增成員帳號 (管理者建立)'}
+            {isEditMode ? '編輯成員與權限' : isYiehphuiScope ? '新增燁輝帳號 (燁輝/管理者建立)' : '新增成員帳號 (管理者建立)'}
           </DialogTitle>
           <DialogDescription>
             {isEditMode
@@ -230,7 +242,7 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
                       登入帳號 {isEmailRequired ? <span className="text-destructive">*</span> : <span className="text-xs text-muted-foreground font-normal">(停用免填)</span>}
                     </FormLabel>
                     <FormControl>
-                      <Input placeholder={isEmailRequired ? '例如：user@emmt.com.tw' : '停用帳號可留空'} {...field} />
+                      <Input placeholder={isEmailRequired ? (isYiehphuiScope ? '例如：c123@yiehphui.com.tw' : '例如：user@emmt.com.tw') : '停用帳號可留空'} {...field} />
                     </FormControl>
                     <p className="text-[11px] text-muted-foreground">
                       {isEmailRequired ? '統一使用 Email 作為登入帳號' : '停用帳號可留空，以姓名辨識'}
@@ -267,7 +279,7 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
                     <FormControl>
                       <Input
                         type="email"
-                        placeholder={isEmailRequired ? 'user@emmt.com.tw' : '停用帳號可留空'}
+                        placeholder={isEmailRequired ? (isYiehphuiScope ? 'c123@yiehphui.com.tw' : 'user@emmt.com.tw') : '停用帳號可留空'}
                         {...field}
                         onChange={(e) => {
                           field.onChange(e);
@@ -329,10 +341,11 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
                     <FormLabel>公司別 <span className="text-destructive">*</span></FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      value={field.value || '燁輝'}
+                      value={isYiehphuiScope ? '燁輝' : field.value || '燁輝'}
+                      disabled={isYiehphuiScope}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className={isYiehphuiScope ? 'bg-slate-100 cursor-not-allowed opacity-80' : ''}>
                           <SelectValue placeholder="選擇公司別" />
                         </SelectTrigger>
                       </FormControl>
@@ -375,26 +388,27 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
                   <FormItem>
                     <FormLabel className="flex items-center justify-between">
                       <span>系統權限角色 <span className="text-destructive">*</span></span>
-                      {!isSuperAdmin && (
+                      {!isMasterAdmin && (
                         <span className="text-[11px] text-amber-600 font-normal">僅主管理員可升降階</span>
                       )}
                     </FormLabel>
                     <Select
                       onValueChange={field.onChange}
-                      value={field.value}
-                      disabled={!isSuperAdmin}
+                      value={isYiehphuiScope ? 'monitor' : field.value}
+                      disabled={!isMasterAdmin}
                     >
                       <FormControl>
-                        <SelectTrigger className={!isSuperAdmin ? 'bg-slate-100 cursor-not-allowed opacity-80' : ''}>
+                        <SelectTrigger className={!isMasterAdmin ? 'bg-slate-100 cursor-not-allowed opacity-80' : ''}>
                           <SelectValue placeholder="選擇一個角色" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
                         <SelectItem value="admin">👑 管理者 (全模組完全管理、專案MAP、帳號與客戶管理)</SelectItem>
-                        <SelectItem value="management">💼 億威 PM (管制表、待辦、行程、Gap、KM 完全管理)</SelectItem>
-                        <SelectItem value="execution">⚙️ 億威各部門 (行程完全管理；管制表、待辦、Gap、KM 檢視)</SelectItem>
-                        <SelectItem value="monitor">📊 燁輝/其他 (管制表完全管理；待辦、行程、Gap、KM 檢視)</SelectItem>
-                        <SelectItem value="guest">👤 訪客 (管制表、待辦僅能檢視；無行程/Gap/KM/MAP)</SelectItem>
+                        <SelectItem value="management">💼 億威 PM (管制表、待辦、行程、MA回饋完全管理)</SelectItem>
+                        <SelectItem value="execution">⚙️ 億威各部門 (行程完全管理；管制表、待辦檢視)</SelectItem>
+                        <SelectItem value="tpm_admin">🛡️ 燁輝/管理者 (燁輝權限＋燁輝帳號新增、改密碼、刪除)</SelectItem>
+                        <SelectItem value="monitor">📊 燁輝/其他 (管制表完全管理；待辦、行程檢視；MA回饋提問)</SelectItem>
+                        <SelectItem value="guest">👤 訪客 (無法檢視系統資料)</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
