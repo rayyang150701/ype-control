@@ -100,7 +100,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       note: '提案／簡報提問與億威回覆（只有燁輝 TPM 可提問，且只能改、刪自己未回覆的問題）',
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'partial', text: '檢視＋提問\n(不可回覆)' },
+        monitor: { type: 'partial', text: '檢視＋提問＋匯出\n(不可回覆；匯出只含已發布回覆)' },
         execution: { type: 'view', text: '僅能檢視' },
         management: { type: 'manage', text: '回覆、改狀態、匯出／匯入\n(不可提問)' },
         admin: { type: 'manage', text: '回覆、改狀態、匯出／匯入\n(不可提問)' },

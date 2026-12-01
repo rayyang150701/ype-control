@@ -199,7 +199,7 @@ export function FeedbackClient({ topic }: { topic: string }) {
     setBusy('export');
     try {
       const res = await exportFeedbackAction(topic);
-      handle(res, (rows) => exportFeedbackToExcel(rows, `問題回饋_${topic}`));
+      handle(res, (table) => exportFeedbackToExcel(table, `MA回饋_${topic}`));
     } finally {
       setBusy(null);
     }
@@ -254,7 +254,7 @@ export function FeedbackClient({ topic }: { topic: string }) {
             <Button variant="outline" size="sm" onClick={load} disabled={loading}>
               <RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`} />重新整理
             </Button>
-            {viewer?.canReply && (
+            {viewer?.canExport && (
               <Button variant="outline" size="sm" onClick={doExport} disabled={busy === 'export' || !questions.length}>
                 {busy === 'export' ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}
                 匯出 Excel
