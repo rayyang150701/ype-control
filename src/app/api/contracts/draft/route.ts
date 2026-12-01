@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { extractContract } from '@/lib/contracts/extract';
 import { renderDocx } from '@/lib/contracts/render';
+import { renderPdfPages } from '@/lib/contracts/quote';
 import { DOCX_MIME, TEMPLATE_PATHS, downloadFile, isPetitionPath, signedDownloadUrl, uploadFile } from '@/lib/contracts/storage';
 import { missingFields, money, paymentSummary, rocDate, templateData } from '@/lib/contracts/types';
 import { taipeiToday } from '@/lib/ai-todo';
@@ -19,22 +20,30 @@ export async function POST(request: NextRequest) {
   const fileName = typeof body?.fileName === 'string' ? body.fileName.slice(0, 200) : '簽呈.pdf';
 
   try {
-    const [pdf, contractTpl, acceptTpl] = await Promise.all([
+    const [pdf, contractTpl, hardwareTpl, functionTpl] = await Promise.all([
       downloadFile(body.path),
       downloadFile(TEMPLATE_PATHS.contract),
-      downloadFile(TEMPLATE_PATHS.acceptance),
+      downloadFile(TEMPLATE_PATHS.hardwareAcceptance),
+      downloadFile(TEMPLATE_PATHS.functionAcceptance),
     ]);
     const today = taipeiToday();
     const contract = await extractContract(pdf, fileName, pmNotes, today);
     const data = templateData(contract);
+    // 附件一：簽呈裡的報價單頁面轉成圖片放進合約；轉不出來就留提示文字
+    const quoteImages = await renderPdfPages(pdf, contract.quotePages).catch((err) => {
+      console.error('[contracts/draft] 報價單轉圖失敗', err?.message);
+      return [];
+    });
+    if (contract.quotePages.length && !quoteImages.length) contract.quotePages = [];
     const stamp = today.replace(/-/g, '');
     const name = safeName(contract.projectName);
     const dir = `outputs/${stamp}-${randomUUID()}`;
 
     // Storage 路徑只能用英數字；中文檔名由前端下載時指定
     const docs = [
-      { key: 'contract', label: '合約草稿', file: `${name}-買賣合約書(草稿)-${stamp}.docx`, buf: renderDocx(contractTpl, data) },
-      { key: 'acceptance', label: '驗收紀錄表', file: `${name}_驗收紀錄表(草稿)-${stamp}.docx`, buf: renderDocx(acceptTpl, data) },
+      { key: 'contract', label: '買賣合約書', file: `${name}-買賣合約書(草稿)-${stamp}.docx`, buf: renderDocx(contractTpl, data, quoteImages) },
+      { key: 'hardware', label: '附件二 硬體驗收單', file: `${name}_附件二_硬體驗收單(草稿)-${stamp}.docx`, buf: renderDocx(hardwareTpl, data) },
+      { key: 'function', label: '附件三 軟體／功能驗收單', file: `${name}_附件三_軟體功能驗收單(草稿)-${stamp}.docx`, buf: renderDocx(functionTpl, data) },
     ];
     const files = await Promise.all(
       docs.map(async (d) => {
@@ -51,7 +60,8 @@ export async function POST(request: NextRequest) {
         deliveryDate: contract.deliveryDate ? rocDate(contract.deliveryDate).text : '（未填）',
         signDate: rocDate(contract.signDate).text,
         payments: paymentSummary(contract),
-        items: contract.items.length,
+        hardwareItems: contract.items.filter((i) => i.kind === '硬體').length,
+        quotePages: quoteImages.length,
         functionChecks: contract.functionChecks.length,
         fieldTests: contract.fieldTests.length,
         extraClauses: contract.extraClauses.length,

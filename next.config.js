@@ -40,6 +40,13 @@ const nextConfig = {
       }
     ],
   },
+  experimental: {
+    // 合約草稿：簽呈報價單頁面轉圖（pdfjs + 原生 canvas），執行時才載入，不打包
+    serverComponentsExternalPackages: ['pdfjs-dist', '@napi-rs/canvas'],
+    outputFileTracingIncludes: {
+      '/api/contracts/draft': ['./node_modules/pdfjs-dist/legacy/build/**', './node_modules/@napi-rs/**'],
+    },
+  },
 };
 
 module.exports = nextConfig;
