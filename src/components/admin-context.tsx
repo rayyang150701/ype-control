@@ -22,9 +22,10 @@ export interface RolePermissions {
    * 計畫排程另有開關 PLAN_EDIT_POLICY（目前僅管理員）。
    */
   projectReview: ModulePermission;
-  km: ModulePermission;           // 專案 KM
-  map: ModulePermission;          // 專案 MAP
+  pmTracker: ModulePermission;    // PM Tracker（僅管理者與億威PM可見）
   contracts: ModulePermission;    // 合約草稿（僅管理者與億威PM可見）
+  km: ModulePermission;           // 專案 KM（僅管理者可見）
+  map: ModulePermission;          // 專案 MAP（僅管理者可見）
 }
 
 export interface RoleInfo {
@@ -40,40 +41,40 @@ export const ROLE_CONFIG: Record<NormalizedRole, RoleInfo> = {
     role: 'admin',
     label: '管理者',
     badge: '👑 管理者',
-    desc: '系統最高權限（專案MAP、帳號與客戶管理、全部模組完全管理）',
+    desc: '系統最高權限（PM Tracker、合約草稿、專案KM、專案MAP、帳號與客戶管理、全部模組完全管理）',
     icon: '👑',
   },
   management: {
     role: 'management',
     label: '億威 PM',
     badge: '💼 億威 PM',
-    desc: '專案管理權限（進度管制表、專案待辦、行程、專案檢討會、KM 完全管理）',
+    desc: '專案管理權限（進度管制表、專案待辦、行程、專案檢討會、PM Tracker、合約草稿完全管理；專案KM／MAP 僅管理者可見）',
     icon: '💼',
   },
   execution: {
     role: 'execution',
     label: '億威各部門',
     badge: '⚙️ 億威各部門',
-    desc: '內部執行權限（專案行程完全管理；管制表、待辦、專案檢討會、KM 僅能檢視）',
+    desc: '內部執行權限（專案行程完全管理；管制表、待辦、專案檢討會僅能檢視；PM Tracker／合約草稿／KM／MAP 無法檢視）',
     icon: '⚙️',
   },
   monitor: {
     role: 'monitor',
     label: '燁輝/其他',
     badge: '📊 燁輝/其他',
-    desc: '客戶監控權限（進度管制表完全管理；待辦、行程、專案檢討會、KM 僅能檢視）',
+    desc: '客戶監控權限（進度管制表完全管理；待辦、行程、專案檢討會僅能檢視；PM Tracker／合約草稿／KM／MAP 無法檢視）',
     icon: '📊',
   },
   guest: {
     role: 'guest',
     label: '訪客',
     badge: '👤 訪客',
-    desc: '訪客權限（進度管制表、專案待辦僅能檢視；行程、專案檢討會、KM、MAP 無法檢視）',
+    desc: '訪客權限（未登入或訪客帳號一律無法檢視系統資料，請先登入正式帳號）',
     icon: '👤',
   },
 };
 
-// 權限矩陣解析函式（依據使用者上傳之權限管制表嚴格設定）
+// 權限矩陣解析函式（依據使用者設定之權限管制表嚴格設定）
 export function getRolePermissions(role: NormalizedRole): RolePermissions {
   switch (role) {
     case 'admin':
@@ -82,9 +83,10 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         projectReview: { canView: true, canManage: true },
+        pmTracker: { canView: true, canManage: true },
+        contracts: { canView: true, canManage: true },
         km: { canView: true, canManage: true },
         map: { canView: true, canManage: true },
-        contracts: { canView: true, canManage: true },
       };
     case 'management':
       return {
@@ -92,40 +94,44 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         projectReview: { canView: true, canManage: true }, // 檢討會：自己負責的專案可填
-        km: { canView: true, canManage: true },
-        map: { canView: false, canManage: false }, // 專案 MAP: 無法檢視、編輯 (看不到 icon)
-        contracts: { canView: true, canManage: true },
+        pmTracker: { canView: true, canManage: true },     // PM Tracker: 億威PM 完全管理
+        contracts: { canView: true, canManage: true },     // 合約草稿: 億威PM 完全管理
+        km: { canView: false, canManage: false },          // 專案 KM: 僅 Admin 可見
+        map: { canView: false, canManage: false },         // 專案 MAP: 僅 Admin 可見
       };
     case 'execution':
       return {
-        dashboard: { canView: true, canManage: false }, // 燁輝進度管制表: 僅能檢視
-        tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
-        schedules: { canView: true, canManage: true },  // 專案行程: 完全管理
+        dashboard: { canView: true, canManage: false },     // 燁輝進度管制表: 僅能檢視
+        tasks: { canView: true, canManage: false },         // 專案待辦: 僅能檢視
+        schedules: { canView: true, canManage: true },      // 專案行程: 完全管理
         projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視（是負責 PM 的專案可填）
-        km: { canView: true, canManage: false },        // KM: 僅能檢視
-        map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
+        km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
+        map: { canView: false, canManage: false },          // 專案 MAP: 僅 Admin 可見
       };
     case 'monitor':
       return {
-        dashboard: { canView: true, canManage: true },  // 燁輝進度管制表: 完全管理
-        tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
-        schedules: { canView: true, canManage: false }, // 專案行程: 僅能檢視
+        dashboard: { canView: true, canManage: true },      // 燁輝進度管制表: 完全管理
+        tasks: { canView: true, canManage: false },         // 專案待辦: 僅能檢視
+        schedules: { canView: true, canManage: false },     // 專案行程: 僅能檢視
         projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視
-        km: { canView: true, canManage: false },        // KM: 僅能檢視
-        map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
+        km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
+        map: { canView: false, canManage: false },          // 專案 MAP: 僅 Admin 可見
       };
     case 'guest':
     default:
       return {
-        dashboard: { canView: true, canManage: false }, // 燁輝進度管制表: 僅能檢視
-        tasks: { canView: true, canManage: false },     // 專案待辦: 僅能檢視
-        schedules: { canView: false, canManage: false }, // 專案行程: 無法檢視、編輯 (看不到 icon)
-        projectReview: { canView: false, canManage: false }, // 檢討會：無法檢視
-        km: { canView: false, canManage: false },        // KM: 無法檢視、編輯 (看不到 icon)
-        map: { canView: false, canManage: false },      // 專案 MAP: 無法檢視、編輯 (看不到 icon)
+        dashboard: { canView: false, canManage: false },
+        tasks: { canView: false, canManage: false },
+        schedules: { canView: false, canManage: false },
+        projectReview: { canView: false, canManage: false },
+        pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
+        km: { canView: false, canManage: false },
+        map: { canView: false, canManage: false },
       };
   }
 }

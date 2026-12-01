@@ -52,7 +52,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
     {
       category: '燁輝進度管制表',
       permissions: {
-        guest: { type: 'view', text: '僅能檢視' },
+        guest: { type: 'none', text: '無法檢視、編輯\n(未登入不可見)' },
         monitor: { type: 'manage', text: '完全管理' },
         execution: { type: 'view', text: '僅能檢視' },
         management: { type: 'manage', text: '完全管理' },
@@ -62,7 +62,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
     {
       category: '專案待辦',
       permissions: {
-        guest: { type: 'view', text: '僅能檢視' },
+        guest: { type: 'none', text: '無法檢視、編輯\n(未登入不可見)' },
         monitor: { type: 'view', text: '僅能檢視' },
         execution: { type: 'view', text: '僅能檢視' },
         management: { type: 'manage', text: '完全管理' },
@@ -96,12 +96,34 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       permissions: planMatrixRow(),
     },
     {
+      category: 'PM Tracker',
+      note: 'EMMT 專案追蹤與 KPI 系統（一鍵 SSO）',
+      permissions: {
+        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        management: { type: 'manage', text: '完全管理' },
+        admin: { type: 'manage', text: '完全管理' },
+      },
+    },
+    {
+      category: '合約草稿',
+      note: '簽呈轉合約草稿與 Word 匯出',
+      permissions: {
+        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        management: { type: 'manage', text: '完全管理' },
+        admin: { type: 'manage', text: '完全管理' },
+      },
+    },
+    {
       category: '專案 KM',
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'view', text: '僅能檢視' },
-        execution: { type: 'view', text: '僅能檢視' },
-        management: { type: 'manage', text: '完全管理' },
+        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        management: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
         admin: { type: 'manage', text: '完全管理' },
       },
     },

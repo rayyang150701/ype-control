@@ -33,9 +33,39 @@ export function Header() {
   const [isPermissionDialogOpen, setIsPermissionDialogOpen] = useState(false);
   const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
   const [isPhoneDirectoryOpen, setIsPhoneDirectoryOpen] = useState(false);
+  const [isOpeningPmTracker, setIsOpeningPmTracker] = useState(false);
 
   // 僅開放給億威各部門、億威PM、管理者檢視修改履歷
   const canViewAuditLog = ['admin', 'super_admin', 'management', 'execution'].includes(role);
+
+  const openPmTracker = async () => {
+    if (!currentUser || !permissions.pmTracker.canView || isOpeningPmTracker) return;
+    setIsOpeningPmTracker(true);
+    try {
+      const res = await fetch('/api/sso/pm-tracker', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: currentUser.email,
+          username: currentUser.username,
+          displayName: currentUser.displayName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.redirectUrl) {
+        throw new Error(data.error || '無法取得 EMMT PM Tracker 單一登入憑證');
+      }
+      window.open(data.redirectUrl, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      toast({
+        title: '無法開啟 EMMT PM Tracker',
+        description: err?.message || '請稍後再試或聯繫管理員',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsOpeningPmTracker(false);
+    }
+  };
 
   
   const startTour = async () => {
@@ -379,7 +409,20 @@ export function Header() {
             </Link>
           )}
 
-          {/* 合約草稿 - 僅管理者 (admin) 與億威 PM (management) 可見 */}
+          {/* 5. PM Tracker (EMMT 專案協作與 KPI) - 僅管理者 (admin) 與億威 PM (management) 可見 */}
+          {permissions.pmTracker.canView && (
+            <button
+              type="button"
+              onClick={openPmTracker}
+              disabled={isOpeningPmTracker}
+              className="px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/90 shadow-2xs cursor-pointer disabled:opacity-60"
+              title="一鍵免重登前往 EMMT PM Tracker（專案追蹤與半年度／全年 KPI 系統）"
+            >
+              <span>📌 {isOpeningPmTracker ? '連線中...' : 'PM Tracker'}</span>
+            </button>
+          )}
+
+          {/* 6. 合約草稿 - 僅管理者 (admin) 與億威 PM (management) 可見 */}
           {permissions.contracts.canView && (
             <Link
               href="/contracts"
@@ -394,7 +437,7 @@ export function Header() {
             </Link>
           )}
 
-          {/* 5. 專案-KM - 訪客無法檢視（看不到 icon）；Monitor/Execution/Management/Admin 開放 */}
+          {/* 7. 專案-KM - 僅 Admin (管理者) 可見 */}
           {permissions.km.canView && (
             <Link
               href="/km"
@@ -409,7 +452,7 @@ export function Header() {
             </Link>
           )}
 
-          {/* 6. 專案-Map - 僅 Admin (管理者) 能檢視與完全管理；其他角色完全看不到 icon */}
+          {/* 8. 專案-Map - 僅 Admin (管理者) 可見 */}
           {permissions.map.canView && (
             <Link
               href="/pm-learning"

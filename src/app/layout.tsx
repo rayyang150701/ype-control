@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import './globals.css';
 import { Header } from '@/components/header';
 import { AdminProvider } from '@/components/admin-context';
+import { AuthGate } from '@/components/auth-gate';
 
 export const metadata: Metadata = {
   title: 'Project Zenith - 智慧製造執行方案進度管制表',
@@ -28,10 +29,12 @@ export default function RootLayout({
         )}
       >
         <AdminProvider>
-          <Header />
-          <main className="w-full px-4 py-4 sm:py-6 lg:py-8 print:p-0 print:m-0 print:w-full">
-              {children}
-          </main>
+          <AuthGate>
+            <Header />
+            <main className="w-full px-4 py-4 sm:py-6 lg:py-8 print:p-0 print:m-0 print:w-full">
+                {children}
+            </main>
+          </AuthGate>
           <div className="print:hidden">
             <Toaster />
           </div>
