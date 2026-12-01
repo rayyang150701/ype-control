@@ -22,6 +22,12 @@ export interface RolePermissions {
    * 計畫排程另有開關 PLAN_EDIT_POLICY（目前僅管理員）。
    */
   projectReview: ModulePermission;
+  /**
+   * 問題回饋（/feedback）：客戶對提案／簡報提問，億威統一回覆。
+   * canView＝看清單（只有 monitor 燁輝 TPM 可提問，只能改自己未回覆的題目）；canManage＝回覆、改狀態、匯出 Excel。
+   * 伺服器端另行把關（src/lib/feedback/permissions.ts）。
+   */
+  feedback: ModulePermission;
   pmTracker: ModulePermission;    // PM Tracker（僅管理者與億威PM可見）
   contracts: ModulePermission;    // 合約草稿（僅管理者與億威PM可見）
   km: ModulePermission;           // 專案 KM（僅管理者可見）
@@ -83,6 +89,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         projectReview: { canView: true, canManage: true },
+        feedback: { canView: true, canManage: true },
         pmTracker: { canView: true, canManage: true },
         contracts: { canView: true, canManage: true },
         km: { canView: true, canManage: true },
@@ -94,6 +101,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: true },
         schedules: { canView: true, canManage: true },
         projectReview: { canView: true, canManage: true }, // 檢討會：自己負責的專案可填
+        feedback: { canView: true, canManage: true },
         pmTracker: { canView: true, canManage: true },     // PM Tracker: 億威PM 完全管理
         contracts: { canView: true, canManage: true },     // 合約草稿: 億威PM 完全管理
         km: { canView: false, canManage: false },          // 專案 KM: 僅 Admin 可見
@@ -105,6 +113,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: false },         // 專案待辦: 僅能檢視
         schedules: { canView: true, canManage: true },      // 專案行程: 完全管理
         projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視（是負責 PM 的專案可填）
+        feedback: { canView: true, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
         km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
@@ -116,6 +125,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: true, canManage: false },         // 專案待辦: 僅能檢視
         schedules: { canView: true, canManage: false },     // 專案行程: 僅能檢視
         projectReview: { canView: true, canManage: false }, // 檢討會：僅能檢視
+        feedback: { canView: true, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
         km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
@@ -128,6 +138,7 @@ export function getRolePermissions(role: NormalizedRole): RolePermissions {
         tasks: { canView: false, canManage: false },
         schedules: { canView: false, canManage: false },
         projectReview: { canView: false, canManage: false },
+        feedback: { canView: false, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
         km: { canView: false, canManage: false },

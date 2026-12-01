@@ -409,6 +409,21 @@ export function Header() {
             </Link>
           )}
 
+          {/* 4-1. 問題回饋（2026-12 MA 年度整合提案）- 燁輝 TPM 提問；管理者與億威 PM 回覆、匯出 */}
+          {permissions.feedback.canView && (
+            <Link
+              href="/feedback"
+              prefetch={true}
+              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
+                pathname.startsWith('/feedback')
+                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
+              }`}
+            >
+              <span>💬 問題回饋</span>
+            </Link>
+          )}
+
           {/* 5. PM Tracker (EMMT 專案協作與 KPI) - 僅管理者 (admin) 與億威 PM (management) 可見 */}
           {permissions.pmTracker.canView && (
             <button
@@ -480,6 +495,8 @@ export function Header() {
             ? '📚 專案-KM：跨專案關鍵文件、教育訓練教材與驗收資料即時檢索'
             : pathname.startsWith('/project-review')
             ? '🗓️ 專案檢討會：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
+            : pathname.startsWith('/feedback')
+            ? '💬 問題回饋：對提案／簡報提問，億威統一回覆'
             : pathname.startsWith('/pm-learning')
             ? '🎯 專案-Map：億威電子 PMO 團隊培訓、職能發展與個人工作區'
             : pathname.startsWith('/internal-tasks')
