@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { createClient as getSupabaseClient } from '@/lib/supabase/server';
+import { createClient as getSupabaseClient, createAuthCheckClient } from '@/lib/supabase/server';
 import type { WbsItem, User, ProgressLog, FullProject, SubProjectWithLatestLog, ProjectActionItem, InternalProjectOption, Client, ProjectSourceType, CurrentUser, UserRole, UserStatus, WeeklySnapshotItem, WeeklySnapshotData, ActionItemAttachment, BusinessTrip, TripFilter, Holiday, ProjectPhaseSchedules, AuditLog, AuditDiffItem, AuditOperator } from '@/types';
 import { recordAuditLog, getAuditLogs } from '@/lib/audit';
 import { deleteFileFromDrive } from '@/lib/drive-upload';
@@ -173,7 +173,8 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
         }
 
         // 2. 透過 Supabase Auth 驗證密碼
-        const { data: authResult, error: authError } = await supabase.auth.signInWithPassword({
+        // 用一次性連線驗證密碼，不可用共用的 supabase（會把登入者身分存進共用連線，導致全站寫入被 RLS 擋下）
+        const { data: authResult, error: authError } = await createAuthCheckClient().auth.signInWithPassword({
             email: targetEmail,
             password: password,
         });
