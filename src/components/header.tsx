@@ -381,51 +381,23 @@ export function Header() {
 
           {/* 3. 專案行程 - 訪客無法檢視（看不到 icon）；Monitor/Execution/Management/Admin 開放 */}
           {permissions.schedules.canView && (
-            <Link
-              href="/schedules"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/schedules')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>📅 專案行程</span>
-            </Link>
+            <NavTab href="/schedules" active={pathname.startsWith('/schedules')} label="📅 專案行程" />
           )}
 
-          {/* 4. 專案檢討會（取代原本的「專案-Gap Analysis」，2026-11-30）- 權限見權限管制表「專案檢討會」 */}
-          {permissions.projectReview.canView && (
-            <Link
-              href="/project-review"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/project-review')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>🗓️ 專案檢討會</span>
-            </Link>
-          )}
-
-          {/* 4-1. MA回饋（/feedback，2026-12 MA 年度整合提案）- 燁輝 TPM 提問；管理者與億威 PM 回覆、匯出 */}
+          {/* 4. MA回饋（/feedback，2026-12 MA 年度整合提案）- 燁輝 TPM 提問；管理者與億威 PM 回覆、匯出 */}
           {permissions.feedback.canView && (
-            <Link
-              href="/feedback"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/feedback')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>💬 MA回饋</span>
-            </Link>
+            <NavTab href="/feedback" active={pathname.startsWith('/feedback')} label="💬 MA回饋" />
           )}
 
-          {/* 5. PM Tracker (EMMT 專案協作與 KPI) - 僅管理者 (admin) 與億威 PM (management) 可見 */}
-          {permissions.pmTracker.canView && (
+          {/* 5. 合約生成工具（原合約草稿）- 僅管理者與指定帳號（src/lib/module-access.ts）；億威內部沒權限顯示灰色 */}
+          {permissions.contracts.canView ? (
+            <NavTab href="/contracts" active={pathname.startsWith('/contracts')} label="📝 合約生成工具" />
+          ) : (
+            permissions.showLockedTabs && <LockedTab label="📝 合約生成工具" />
+          )}
+
+          {/* 6. PM Tracker (EMMT 專案協作與 KPI) - 目前僅管理者；億威內部沒權限顯示灰色 */}
+          {permissions.pmTracker.canView ? (
             <button
               type="button"
               onClick={openPmTracker}
@@ -435,51 +407,25 @@ export function Header() {
             >
               <span>📌 {isOpeningPmTracker ? '連線中...' : 'PM Tracker'}</span>
             </button>
+          ) : (
+            permissions.showLockedTabs && <LockedTab label="📌 PM Tracker" />
           )}
 
-          {/* 6. 合約草稿 - 僅管理者 (admin) 與億威 PM (management) 可見 */}
-          {permissions.contracts.canView && (
-            <Link
-              href="/contracts"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/contracts')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>📝 合約草稿</span>
-            </Link>
+          {/* 7. 專案檢討（原專案檢討會，取代「專案-Gap Analysis」）- 目前僅管理者；億威內部沒權限顯示灰色 */}
+          {permissions.projectReview.canView ? (
+            <NavTab href="/project-review" active={pathname.startsWith('/project-review')} label="🗓️ 專案檢討" />
+          ) : (
+            permissions.showLockedTabs && <LockedTab label="🗓️ 專案檢討" />
           )}
 
-          {/* 7. 專案-KM - 僅 Admin (管理者) 可見 */}
+          {/* 8. 專案-KM - 僅 Admin (管理者) 可見，其他人看不到 */}
           {permissions.km.canView && (
-            <Link
-              href="/km"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/km')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>📚 專案-KM</span>
-            </Link>
+            <NavTab href="/km" active={pathname.startsWith('/km')} label="📚 專案-KM" />
           )}
 
-          {/* 8. 專案-Map - 僅 Admin (管理者) 可見 */}
+          {/* 9. 專案-Map - 僅 Admin (管理者) 可見，其他人看不到 */}
           {permissions.map.canView && (
-            <Link
-              href="/pm-learning"
-              prefetch={true}
-              className={`px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all ${
-                pathname.startsWith('/pm-learning')
-                  ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
-              }`}
-            >
-              <span>🎯 專案-Map</span>
-            </Link>
+            <NavTab href="/pm-learning" active={pathname.startsWith('/pm-learning')} label="🎯 專案-Map" />
           )}
         </div>
         <div className="text-xs text-slate-500 font-medium hidden lg:block">
@@ -490,11 +436,11 @@ export function Header() {
             : pathname.startsWith('/schedules')
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
             : pathname.startsWith('/contracts')
-            ? '📝 合約草稿：PM 專屬合約草稿產生與管理'
+            ? '📝 合約生成工具：上傳簽呈，一鍵產出合約與驗收單 Word 草稿'
             : pathname.startsWith('/km')
             ? '📚 專案-KM：跨專案關鍵文件、教育訓練教材與驗收資料即時檢索'
             : pathname.startsWith('/project-review')
-            ? '🗓️ 專案檢討會：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
+            ? '🗓️ 專案檢討：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/feedback')
             ? '💬 MA回饋：MA 年度整合提案問題回饋，燁輝 TPM 提問、億威統一回覆'
             : pathname.startsWith('/pm-learning')
@@ -527,5 +473,37 @@ export function Header() {
       )}
       <PhoneDirectoryDialog isOpen={isPhoneDirectoryOpen} setIsOpen={setIsPhoneDirectoryOpen} />
     </header>
+  );
+}
+
+const NAV_TAB_BASE = 'px-3.5 py-1.5 sm:py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-all';
+
+function NavTab({ href, active, label }: { href: string; active: boolean; label: string }) {
+  return (
+    <Link
+      href={href}
+      prefetch={true}
+      className={`${NAV_TAB_BASE} ${
+        active
+          ? 'bg-blue-50 text-blue-700 border border-blue-200/90 shadow-2xs font-bold'
+          : 'text-slate-600 hover:text-slate-900 hover:bg-white/80 border border-transparent'
+      }`}
+    >
+      <span>{label}</span>
+    </Link>
+  );
+}
+
+/** 沒權限的頁籤：灰色、不能點（億威內部看得到，客戶看不到） */
+function LockedTab({ label }: { label: string }) {
+  return (
+    <span
+      aria-disabled="true"
+      title="目前未開放此帳號使用，如需使用請洽管理者"
+      className={`${NAV_TAB_BASE} text-slate-400 bg-slate-100/70 border border-dashed border-slate-300 cursor-not-allowed select-none`}
+    >
+      <Lock className="h-3.5 w-3.5" />
+      <span>{label}</span>
+    </span>
   );
 }

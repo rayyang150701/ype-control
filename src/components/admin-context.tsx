@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { CurrentUser, UserRole } from '@/types';
 import { syncCurrentUser, logoutSession } from '@/lib/actions';
+import { canUseContracts, canUsePmTracker, canViewProjectReview, showsLockedTab } from '@/lib/module-access';
 
 // 五大標準角色定義（符合權限管制表）
 export type NormalizedRole = 'admin' | 'management' | 'execution' | 'monitor' | 'guest';
@@ -28,10 +29,12 @@ export interface RolePermissions {
    * 伺服器端另行把關（src/lib/feedback/permissions.ts）。
    */
   feedback: ModulePermission;
-  pmTracker: ModulePermission;    // PM Tracker（僅管理者與億威PM可見）
-  contracts: ModulePermission;    // 合約草稿（僅管理者與億威PM可見）
+  pmTracker: ModulePermission;    // PM Tracker（僅管理者，見 src/lib/module-access.ts）
+  contracts: ModulePermission;    // 合約生成工具（僅管理者與指定帳號，見 src/lib/module-access.ts）
   km: ModulePermission;           // 專案 KM（僅管理者可見）
   map: ModulePermission;          // 專案 MAP（僅管理者可見）
+  /** 沒權限的頁籤是否以灰色顯示（億威內部才顯示灰色版，客戶完全看不到） */
+  showLockedTabs: boolean;
 }
 
 export interface RoleInfo {
@@ -47,28 +50,28 @@ export const ROLE_CONFIG: Record<NormalizedRole, RoleInfo> = {
     role: 'admin',
     label: '管理者',
     badge: '👑 管理者',
-    desc: '系統最高權限（PM Tracker、合約草稿、專案KM、專案MAP、帳號與客戶管理、全部模組完全管理）',
+    desc: '系統最高權限（PM Tracker、合約生成工具、專案檢討、專案KM、專案MAP、帳號與客戶管理、全部模組完全管理）',
     icon: '👑',
   },
   management: {
     role: 'management',
     label: '億威 PM',
     badge: '💼 億威 PM',
-    desc: '專案管理權限（進度管制表、專案待辦、行程、專案檢討會、PM Tracker、合約草稿完全管理；專案KM／MAP 僅管理者可見）',
+    desc: '專案管理權限（進度管制表、專案待辦、行程、MA回饋完全管理；合約生成工具、PM Tracker、專案檢討目前僅管理者可用（灰色顯示）；專案KM／MAP 僅管理者可見）',
     icon: '💼',
   },
   execution: {
     role: 'execution',
     label: '億威各部門',
     badge: '⚙️ 億威各部門',
-    desc: '內部執行權限（專案行程完全管理；管制表、待辦、專案檢討會僅能檢視；PM Tracker／合約草稿／KM／MAP 無法檢視）',
+    desc: '內部執行權限（專案行程完全管理；管制表、待辦、MA回饋僅能檢視；合約生成工具／PM Tracker／專案檢討灰色不可用；KM／MAP 無法檢視）',
     icon: '⚙️',
   },
   monitor: {
     role: 'monitor',
     label: '燁輝/其他',
     badge: '📊 燁輝/其他',
-    desc: '客戶監控權限（進度管制表完全管理；待辦、行程、專案檢討會僅能檢視；PM Tracker／合約草稿／KM／MAP 無法檢視）',
+    desc: '客戶監控權限（進度管制表完全管理；待辦、行程僅能檢視；MA回饋可提問；合約生成工具／PM Tracker／專案檢討／KM／MAP 無法檢視）',
     icon: '📊',
   },
   guest: {
@@ -81,7 +84,24 @@ export const ROLE_CONFIG: Record<NormalizedRole, RoleInfo> = {
 };
 
 // 權限矩陣解析函式（依據使用者設定之權限管制表嚴格設定）
-export function getRolePermissions(role: NormalizedRole): RolePermissions {
+// 合約生成工具、PM Tracker、專案檢討的開放對象統一由 src/lib/module-access.ts 決定（2026-12-01）
+export function getRolePermissions(role: NormalizedRole, email?: string | null): RolePermissions {
+  const base = baseRolePermissions(role);
+  const contracts = canUseContracts(role, email);
+  const pmTracker = canUsePmTracker(role);
+  const review = canViewProjectReview(role);
+  return {
+    ...base,
+    contracts: { canView: contracts, canManage: contracts },
+    pmTracker: { canView: pmTracker, canManage: pmTracker },
+    projectReview: { canView: review, canManage: review && base.projectReview.canManage },
+    showLockedTabs: showsLockedTab(role),
+  };
+}
+
+type BasePermissions = Omit<RolePermissions, 'showLockedTabs'>;
+
+function baseRolePermissions(role: NormalizedRole): BasePermissions {
   switch (role) {
     case 'admin':
       return {
@@ -221,7 +241,7 @@ const defaultAdminUser: CurrentUser = {
   department: '管理部',
 };
 
-const defaultPermissions = getRolePermissions('guest');
+const defaultPermissions = getRolePermissions('guest', null);
 
 const AdminContext = createContext<AdminContextType>({
   currentUser: null,
@@ -330,7 +350,7 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   // 取得當前標準化角色與權限
   const role: NormalizedRole = normalizeUserRole(currentUser);
   const roleInfo: RoleInfo = ROLE_CONFIG[role];
-  const permissions: RolePermissions = getRolePermissions(role);
+  const permissions: RolePermissions = getRolePermissions(role, currentUser?.email);
 
   // 向下相容輔助屬性
   const isSuperAdmin = role === 'admin';

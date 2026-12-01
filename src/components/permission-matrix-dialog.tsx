@@ -12,17 +12,23 @@ import { ShieldCheck, Info, CheckCircle2, Eye, EyeOff, User } from 'lucide-react
 import { useAdmin, NormalizedRole } from '@/components/admin-context';
 import { Badge } from '@/components/ui/badge';
 import { PLAN_EDIT_POLICY, planEditPolicyText } from '@/lib/review/permissions';
+import { CONTRACTS_EXTRA_EMAILS, PROJECT_REVIEW_ACCESS } from '@/lib/module-access';
 
 type MatrixCell = { type: 'view' | 'manage' | 'none' | 'partial'; text: string };
 
-/** 計畫排程：依 PLAN_EDIT_POLICY 顯示（改開關後這裡自動跟著變） */
+/** 計畫排程：專案檢討只開放管理者時一律只有管理者；之後放寬再依 PLAN_EDIT_POLICY 顯示 */
 function planMatrixRow(): Record<NormalizedRole, MatrixCell> {
+  const none: MatrixCell = { type: 'none', text: '無法檢視、編輯\n(看不到icon)' };
+  if (PROJECT_REVIEW_ACCESS === 'admin-only') {
+    const grey: MatrixCell = { type: 'none', text: '無法使用\n(灰色icon)' };
+    return { guest: none, monitor: none, execution: grey, management: grey, admin: { type: 'manage', text: '完全管理' } };
+  }
   const adminOnly = PLAN_EDIT_POLICY === 'admin-only';
   const internal: MatrixCell = adminOnly
     ? { type: 'partial', text: `僅能檢視\n(${planEditPolicyText()})` }
     : { type: 'manage', text: '自己負責的專案\n完全管理' };
   return {
-    guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+    guest: none,
     monitor: { type: 'view', text: '僅能檢視' },
     execution: internal,
     management: internal,
@@ -80,22 +86,6 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       },
     },
     {
-      category: '專案檢討會',
-      note: '檢討頁、實際進度、F/A、C/A',
-      permissions: {
-        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'view', text: '僅能檢視' },
-        execution: { type: 'view', text: '僅能檢視\n(負責的專案可填寫)' },
-        management: { type: 'manage', text: '自己負責的專案\n完全管理' },
-        admin: { type: 'manage', text: '完全管理' },
-      },
-    },
-    {
-      category: '專案檢討會－計畫排程',
-      note: '建立／修改排程、鎖定開案版本、另存新版本',
-      permissions: planMatrixRow(),
-    },
-    {
       category: 'MA回饋',
       note: '提案／簡報提問與億威回覆（只有燁輝 TPM 可提問，且只能改、刪自己未回覆的問題）',
       permissions: {
@@ -107,26 +97,42 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       },
     },
     {
-      category: 'PM Tracker',
-      note: 'EMMT 專案追蹤與 KPI 系統（一鍵 SSO）',
+      category: '合約生成工具',
+      note: `簽呈轉合約與驗收單 Word 草稿（原「合約草稿」）。目前僅開放管理者與 ${CONTRACTS_EXTRA_EMAILS.join('、')}`,
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
         monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        management: { type: 'manage', text: '完全管理' },
+        execution: { type: 'none', text: '無法使用\n(灰色icon)' },
+        management: { type: 'partial', text: '指定帳號完全管理\n其他人灰色icon' },
         admin: { type: 'manage', text: '完全管理' },
       },
     },
     {
-      category: '合約草稿',
-      note: '簽呈轉合約草稿與 Word 匯出',
+      category: 'PM Tracker',
+      note: 'EMMT 專案追蹤與 KPI 系統（一鍵 SSO）。目前僅開放管理者',
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
         monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        management: { type: 'manage', text: '完全管理' },
+        execution: { type: 'none', text: '無法使用\n(灰色icon)' },
+        management: { type: 'none', text: '無法使用\n(灰色icon)' },
         admin: { type: 'manage', text: '完全管理' },
       },
+    },
+    {
+      category: '專案檢討',
+      note: '多專案總表、檢討頁、實際進度、F/A、C/A（原「專案檢討會」）。目前僅開放管理者',
+      permissions: {
+        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        execution: { type: 'none', text: '無法使用\n(灰色icon)' },
+        management: { type: 'none', text: '無法使用\n(灰色icon)' },
+        admin: { type: 'manage', text: '完全管理' },
+      },
+    },
+    {
+      category: '專案檢討－計畫排程',
+      note: '建立／修改排程、鎖定開案版本、另存新版本',
+      permissions: planMatrixRow(),
     },
     {
       category: '專案 KM',
@@ -333,7 +339,7 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
               <span>無法檢視、編輯 (紅字)</span>
             </div>
             <p className="text-red-700 text-[11px] leading-relaxed">
-              頂部<strong>導覽列不會出現該模組圖示 (看不到 icon)</strong>，若嘗試透過 URL 直連也會自動阻擋進入。
+              「看不到icon」：頂部<strong>導覽列不會出現該模組</strong>；「灰色icon」：導覽列顯示<strong>灰色、不能點</strong>的頁籤（僅億威內部看得到）。兩者透過 URL 直連都會被阻擋。
             </p>
           </div>
         </div>
@@ -345,11 +351,11 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
             <span>帳號歸戶說明：</span>
           </div>
           <ul className="list-disc list-inside space-y-0.5 text-amber-800/90 pl-1">
-            <li><strong>Admin (管理者)</strong>：admin@emmt.com.tw、jamesyang@emmt.com.tw（唯一具備專案 MAP 與系統後台權限）</li>
-            <li><strong>Management (億威 PM)</strong>：Winona、Albee、Bella、Gary（負責專案待辦、行程、專案檢討會、KM 治理）</li>
+            <li><strong>Admin (管理者)</strong>：admin@emmt.com.tw、jamesyang@emmt.com.tw（PM Tracker、專案檢討、專案 KM／MAP 與系統後台目前僅管理者可用）</li>
+            <li><strong>Management (億威 PM)</strong>：Winona、Albee、Bella、Gary（負責專案待辦、行程、MA回饋回覆；合約生成工具目前僅開放 Winona）</li>
             <li><strong>Execution (億威各部門)</strong>：潘科南、蔡孟廷、張家豪、阿貴、Billy、Willy（負責專案行程執行）</li>
             <li><strong>Monitor (燁輝/其他)</strong>：燁輝 TPM 窗口群（胡春如、許家豪、賴冠廷等）與外部合作夥伴（朱部長等）</li>
-            <li><strong>Guest (訪客)</strong>：未登入之公用訪客或外部訪客（僅能檢視管制表與專案待辦）</li>
+            <li><strong>Guest (訪客)</strong>：未登入或訪客帳號（全站強制登入，無法檢視任何頁籤）</li>
           </ul>
         </div>
       </DialogContent>

@@ -41,7 +41,7 @@ async function saveFile(url: string, fileName: string) {
 }
 
 export function ContractGenerator() {
-  const { role, isLoaded } = useAdmin();
+  const { permissions, isLoaded } = useAdmin();
   const { toast } = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [pmNotes, setPmNotes] = useState('');
@@ -49,8 +49,8 @@ export function ContractGenerator() {
   const [result, setResult] = useState<DraftResult | null>(null);
 
   if (!isLoaded) return null;
-  if (role !== 'admin' && role !== 'management') {
-    return <div className="p-10 text-center text-slate-500">此功能僅開放億威 PM 與管理者使用。</div>;
+  if (!permissions.contracts.canView) {
+    return <div className="p-10 text-center text-slate-500">「合約生成工具」目前僅開放管理者與指定帳號使用。</div>;
   }
 
   async function makeDraft() {
@@ -77,7 +77,7 @@ export function ContractGenerator() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">📝 合約草稿產生器</h1>
+        <h1 className="text-2xl font-bold text-slate-800">📝 合約生成工具</h1>
         <p className="mt-1 text-sm text-slate-500">
           上傳簽呈，AI 依制式合約範本產出「買賣合約書」（附件一報價單、附件二硬體驗收表、附件三軟體／功能驗收表）與兩份驗收單 Word 草稿，細節請 PM 在 Word 裡確認修改。
         </p>

@@ -80,7 +80,7 @@ export function ScheduleLabClient({ cases }: { cases: CaseIndexItem[] }) {
           </div>
           <h2 className="mb-1.5 text-lg font-bold text-slate-900">無權限檢視此頁面</h2>
           <p className="mb-5 text-xs leading-relaxed text-slate-500">
-            「排程引擎試算」和「專案檢討會」使用相同的檢視權限，請先登入具備存取權限的帳號。
+            「排程引擎試算」和「專案檢討」使用相同的檢視權限，請先登入具備存取權限的帳號。
           </p>
           <div className="flex gap-2">
             <Button size="sm" onClick={() => setIsLoginDialogOpen(true)}>
