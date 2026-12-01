@@ -14,7 +14,10 @@ type Phase = 'idle' | 'uploading' | 'drafting';
 interface DraftFile { label: string; fileName: string; url: string }
 interface DraftResult {
   files: DraftFile[];
-  summary: { projectName: string; amount: string; deliveryDate: string; items: number; fieldTests: number; extraClauses: number };
+  summary: {
+    projectName: string; amount: string; deliveryDate: string; signDate: string; payments: string[];
+    items: number; functionChecks: number; fieldTests: number; extraClauses: number;
+  };
   warnings: string[];
 }
 
@@ -95,7 +98,7 @@ export function ContractGenerator() {
             rows={4}
             value={pmNotes}
             onChange={(e) => setPmNotes(e.target.value)}
-            placeholder="例：付款分兩期，安裝完成 80%、驗收合格 20%；交期 116/3/31；教育訓練 2 次各 3 小時；加一條「驗收前乙方需提供操作手冊」"
+            placeholder="預設分兩期：硬體驗收 80%、上線功能驗收 20%。例：交期 116/3/31；第二期驗收辨識率需達 95%；教育訓練 2 次各 3 小時；加一條「驗收前乙方需提供操作手冊」"
           />
         </div>
         <Button onClick={makeDraft} disabled={busy || !file}>
@@ -116,10 +119,15 @@ export function ContractGenerator() {
             ))}
           </div>
 
-          <div className="text-sm text-slate-600">
-            <span className="font-semibold text-slate-800">{s.projectName}</span>
-            ｜{s.amount}｜交期 {s.deliveryDate}｜驗收品項 {s.items} 項｜現場實測 {s.fieldTests} 處
-            {s.extraClauses > 0 && `｜額外條款 ${s.extraClauses} 條`}
+          <div className="space-y-1 text-sm text-slate-600">
+            <div>
+              <span className="font-semibold text-slate-800">{s.projectName}</span>｜{s.amount}｜交期 {s.deliveryDate}｜簽約日 {s.signDate}
+            </div>
+            {s.payments.map((p) => <div key={p}>{p}</div>)}
+            <div>
+              硬體／軟體品項 {s.items} 項｜功能驗收 {s.functionChecks} 項｜現場實測 {s.fieldTests} 處
+              {s.extraClauses > 0 && `｜額外條款 ${s.extraClauses} 條`}
+            </div>
           </div>
 
           {result.warnings.length > 0 && (

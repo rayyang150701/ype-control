@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { extractContract } from '@/lib/contracts/extract';
 import { renderDocx } from '@/lib/contracts/render';
 import { DOCX_MIME, TEMPLATE_PATHS, downloadFile, isPetitionPath, signedDownloadUrl, uploadFile } from '@/lib/contracts/storage';
-import { missingFields, money, rocDate, templateData } from '@/lib/contracts/types';
+import { missingFields, money, paymentSummary, rocDate, templateData } from '@/lib/contracts/types';
 import { taipeiToday } from '@/lib/ai-todo';
 
 export const maxDuration = 300;
@@ -49,7 +49,10 @@ export async function POST(request: NextRequest) {
         projectName: contract.projectName || '（未填）',
         amount: contract.amount ? `${money(contract.amount)}(${contract.taxType})` : '（未填）',
         deliveryDate: contract.deliveryDate ? rocDate(contract.deliveryDate).text : '（未填）',
+        signDate: rocDate(contract.signDate).text,
+        payments: paymentSummary(contract),
         items: contract.items.length,
+        functionChecks: contract.functionChecks.length,
         fieldTests: contract.fieldTests.length,
         extraClauses: contract.extraClauses.length,
       },
