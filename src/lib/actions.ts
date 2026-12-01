@@ -10,6 +10,7 @@ import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
 import { clearSessionCookie, getSessionEmail, setSessionCookie } from '@/lib/session';
 import { serverRoleFromDb } from '@/lib/review/permissions';
+import { YIEHPHUI_COMPANY, accountScopeOf, canManageAccount, isYiehphuiEmail, type AccountScope } from '@/lib/module-access';
 
 export async function getAuditLogsAction(params?: any) {
     return await getAuditLogs(params);
@@ -224,6 +225,68 @@ export async function loginUser(credentials: { accountOrEmail: string; password:
     }
 }
 
+// ── 成員管理的伺服器端權限（2026-12-01）────────────────────────────
+// 原本新增／編輯／刪除帳號、設定密碼在伺服器端完全沒有檢查身分，只靠畫面隱藏按鈕。
+// 現在一律以登入 cookie 確認身分，規則見 src/lib/module-access.ts（accountScopeOf／canManageAccount）。
+
+type AccountActor = { email: string; name: string; role: string; department?: string; scope: AccountScope };
+
+async function getAccountActor(): Promise<{ ok: true; actor: AccountActor } | { ok: false; message: string; needLogin?: boolean }> {
+    const email = getSessionEmail();
+    if (!email) return { ok: false, needLogin: true, message: '為了確認身分，請重新登入一次後再操作' };
+    const user = await syncCurrentUser(email);
+    if (!user) return { ok: false, needLogin: true, message: '找不到此帳號，請重新登入' };
+    return {
+        ok: true,
+        actor: {
+            email,
+            name: user.displayName || email,
+            role: String(user.role || ''),
+            department: user.department,
+            scope: accountScopeOf({ role: user.role, department: user.department, email }),
+        },
+    };
+}
+
+type AccountTarget = { uid: string; email: string; role: string; department: string; clientName: string; displayName: string };
+
+async function loadAccountTarget(uid: string): Promise<AccountTarget | null> {
+    if (uid === 'admin-master') {
+        return { uid, email: 'admin@emmt.com.tw', role: 'super_admin', department: '管理部', clientName: '億威電子', displayName: 'admin' };
+    }
+    const { data } = await getSupabaseClient().from('users').select('uid, email, role, department, client_name, display_name').eq('uid', uid).maybeSingle();
+    if (!data) return null;
+    return {
+        uid: data.uid,
+        email: (data.email || '').trim().toLowerCase(),
+        role: data.role || '',
+        department: data.department || '',
+        clientName: data.client_name || '',
+        displayName: data.display_name || '',
+    };
+}
+
+const SCOPE_DENIED = '燁輝/管理者只能管理燁輝的一般帳號（公司別燁輝、@yiehphui.com.tw），無法變更億威、PM、管理者或其他燁輝/管理者的帳號';
+
+/** 燁輝/管理者送出的帳號資料：角色、公司別固定，email 必須是燁輝網域 */
+function enforceYiehphuiFields<T extends { email?: string; role: UserRole; clientName: string }>(data: T): { ok: true; data: T } | { ok: false; message: string } {
+    const email = (data.email || '').trim();
+    if (!isYiehphuiEmail(email)) return { ok: false, message: '燁輝帳號的電子郵件必須是 @yiehphui.com.tw' };
+    return { ok: true, data: { ...data, email, role: 'monitor' as UserRole, clientName: YIEHPHUI_COMPANY } };
+}
+
+async function recordAccountAudit(actor: AccountActor, label: string, target: { uid?: string; name?: string; email?: string }, summary: string) {
+    await recordAuditLog({
+        operator: { name: actor.name, email: actor.email, role: actor.role, department: actor.department },
+        actionType: 'OTHER',
+        actionLabel: label,
+        targetId: target.uid,
+        targetName: target.name || target.email,
+        summary,
+        metadata: { module: '帳號管理', scope: actor.scope, targetEmail: target.email || null },
+    }).catch(() => {});
+}
+
 export async function getUsers(): Promise<User[]> {
     const supabase = getSupabaseClient();
     try {
@@ -276,7 +339,23 @@ export async function createUser(data: {
     department: string;
     clientName: string;
 }) {
+    const auth = await getAccountActor();
+    if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+    const { actor } = auth;
+    if (actor.scope === 'none') return { success: false, message: '沒有新增帳號的權限' };
     const supabase = getSupabaseClient();
+    if (actor.scope === 'yiehphui') {
+        const forced = enforceYiehphuiFields(data);
+        if (!forced.ok) return { success: false, message: forced.message };
+        data = forced.data;
+        // 不可用新增帳號去覆蓋既有帳號（包含其他燁輝/管理者）
+        const { data: exists } = await supabase.from('users').select('uid').ilike('email', data.email!).maybeSingle();
+        if (exists) return { success: false, message: '此電子郵件已有帳號，請改用編輯或設定密碼' };
+        const { data: authList } = await supabase.auth.admin.listUsers();
+        if (authList?.users?.some(u => u.email?.toLowerCase() === data.email!.toLowerCase())) {
+            return { success: false, message: '此電子郵件已有登入帳號，請洽億威管理者處理' };
+        }
+    }
     try {
         const isActive = data.status === 'active';
         const cleanEmail = (data.email || '').trim();
@@ -352,6 +431,7 @@ export async function createUser(data: {
 
         if (dbError) throw dbError;
 
+        await recordAccountAudit(actor, '新增帳號', { uid: authUserId, name: cleanDisplayName, email: cleanEmail }, `新增帳號「${cleanDisplayName}」（${cleanEmail || '無 Email'}，角色 ${data.role}）`);
         revalidatePath('/users');
         return { success: true, message: `成員「${cleanDisplayName}」已成功建立！` };
     } catch (error: any) {
@@ -370,6 +450,19 @@ export async function updateUser(uid: string, data: {
     department: string;
     clientName: string;
 }) {
+    const auth = await getAccountActor();
+    if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+    const { actor } = auth;
+    const target = await loadAccountTarget(uid);
+    if (!target) return { success: false, message: '找不到這個帳號' };
+    if (!canManageAccount(actor.scope, target, target.email === actor.email)) {
+        return { success: false, message: actor.scope === 'yiehphui' ? SCOPE_DENIED : '沒有編輯帳號的權限' };
+    }
+    if (actor.scope === 'yiehphui') {
+        const forced = enforceYiehphuiFields(data);
+        if (!forced.ok) return { success: false, message: forced.message };
+        data = forced.data;
+    }
     const supabase = getSupabaseClient();
     try {
         const cleanEmail = (data.email || '').trim();
@@ -420,6 +513,7 @@ export async function updateUser(uid: string, data: {
         }).eq('uid', uid);
 
         if (error) throw error;
+        await recordAccountAudit(actor, '編輯帳號', { uid, name: cleanDisplayName, email: cleanEmail }, `編輯帳號「${cleanDisplayName}」${hasNewPassword ? '（含重設密碼）' : ''}`);
         revalidatePath('/users');
         return { success: true, message: hasNewPassword ? '成員資料及密碼已成功更新！' : '成員資料已成功更新！' };
     } catch (error: any) {
@@ -429,12 +523,26 @@ export async function updateUser(uid: string, data: {
 }
 
 export async function deleteUser(uid: string) {
+    const auth = await getAccountActor();
+    if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+    const { actor } = auth;
+    const target = await loadAccountTarget(uid);
+    if (!target) return { success: false, message: '找不到這個帳號' };
+    const self = target.email !== '' && target.email === actor.email;
+    if (self) return { success: false, message: '不能刪除自己的帳號' };
+    if (!canManageAccount(actor.scope, target, self)) {
+        return { success: false, message: actor.scope === 'yiehphui' ? SCOPE_DENIED : '沒有刪除帳號的權限' };
+    }
     const supabase = getSupabaseClient();
     try {
-        await Promise.allSettled([
-            supabase.from('users').delete().eq('uid', uid),
-            supabase.auth.admin.deleteUser(uid),
-        ]);
+        // 只刪帳號；該帳號提過的 MA回饋等資料保留。users 表刪除失敗要回報（原本 allSettled 會吞掉錯誤）
+        const { error: dbError } = await supabase.from('users').delete().eq('uid', uid);
+        if (dbError) throw dbError;
+        const { error: authError } = await supabase.auth.admin.deleteUser(uid);
+        if (authError && !/not.?found/i.test(authError.message || '')) {
+            console.warn('刪除登入帳號失敗（成員資料已刪除）:', authError.message);
+        }
+        await recordAccountAudit(actor, '刪除帳號', { uid, name: target.displayName, email: target.email }, `刪除帳號「${target.displayName}」（${target.email || '無 Email'}）`);
         revalidatePath('/users');
         return { success: true, message: '成員已成功刪除！' };
     } catch (error: any) {
@@ -446,6 +554,16 @@ export async function deleteUser(uid: string) {
 export async function resetUserPassword(uid: string, newPassword: string) {
     if (!newPassword || newPassword.trim().length < 6) {
         return { success: false, message: '新密碼長度至少需 6 個字元' };
+    }
+    const auth = await getAccountActor();
+    if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+    const { actor } = auth;
+    const target = await loadAccountTarget(uid);
+    if (!target) return { success: false, message: '找不到這個帳號' };
+    const self = target.email !== '' && target.email === actor.email;
+    // 每個人都可以改自己的密碼；改別人的密碼要有帳號管理權限
+    if (!self && !canManageAccount(actor.scope, target, false)) {
+        return { success: false, message: actor.scope === 'yiehphui' ? SCOPE_DENIED : '沒有設定他人密碼的權限' };
     }
     const supabase = getSupabaseClient();
     try {
@@ -482,6 +600,9 @@ export async function resetUserPassword(uid: string, newPassword: string) {
             } else {
                 throw new Error('找不到該成員帳號或 Email');
             }
+        }
+        if (!self) {
+            await recordAccountAudit(actor, '設定密碼', { uid, name: target.displayName, email: target.email }, `為「${target.displayName}」設定／重設登入密碼`);
         }
         revalidatePath('/users');
         return { success: true, message: '登入密碼已成功設定！' };

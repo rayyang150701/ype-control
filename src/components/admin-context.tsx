@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { CurrentUser, UserRole } from '@/types';
 import { syncCurrentUser, logoutSession } from '@/lib/actions';
-import { canUseContracts, canUsePmTracker, canViewProjectReview, showsLockedTab } from '@/lib/module-access';
+import { canUseContracts, canUsePmTracker, canViewProjectReview, isTpmAdminRole, showsLockedTab, type AccountScope } from '@/lib/module-access';
 
 // 五大標準角色定義（符合權限管制表）
 export type NormalizedRole = 'admin' | 'management' | 'execution' | 'monitor' | 'guest';
@@ -81,6 +81,15 @@ export const ROLE_CONFIG: Record<NormalizedRole, RoleInfo> = {
     desc: '訪客權限（未登入或訪客帳號一律無法檢視系統資料，請先登入正式帳號）',
     icon: '👤',
   },
+};
+
+/** 燁輝/管理者的顯示資訊（模組權限沿用 monitor，另有燁輝帳號管理） */
+export const TPM_ADMIN_INFO: RoleInfo = {
+  role: 'monitor',
+  label: '燁輝/管理者',
+  badge: '🛡️ 燁輝/管理者',
+  desc: '燁輝權限＋燁輝帳號管理（可新增燁輝帳號、改／重設燁輝帳號密碼、刪除燁輝帳號；無法變更億威、PM、管理者帳號）',
+  icon: '🛡️',
 };
 
 // 權限矩陣解析函式（依據使用者設定之權限管制表嚴格設定）
@@ -188,6 +197,8 @@ export function normalizeUserRole(user?: CurrentUser | null): NormalizedRole {
   }
 
   if (rawRole === 'management') return 'management';
+  // 燁輝/管理者：模組權限與燁輝/其他相同，另有燁輝帳號管理（accountScope）
+  if (rawRole === 'tpm_admin') return 'monitor';
   if (rawRole === 'execution') return 'execution';
   if (rawRole === 'monitor') return 'monitor';
   if (rawRole === 'guest') return 'guest';
@@ -223,6 +234,10 @@ interface AdminContextType {
   isAdmin: boolean;
   isEditor: boolean;
   isGuest: boolean;
+  /** 燁輝/管理者（users.role = tpm_admin） */
+  isTpmAdmin: boolean;
+  /** 帳號管理範圍：all＝管理者、yiehphui＝只能管燁輝一般帳號、none＝不能管理 */
+  accountScope: AccountScope;
   isLoaded: boolean;
   setIsAdmin: (val: boolean) => void;
   isLoginDialogOpen: boolean;
@@ -252,6 +267,8 @@ const AdminContext = createContext<AdminContextType>({
   isAdmin: false,
   isEditor: false,
   isGuest: true,
+  isTpmAdmin: false,
+  accountScope: 'none',
   isLoaded: false,
   setIsAdmin: () => {},
   isLoginDialogOpen: false,
@@ -349,7 +366,10 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   // 取得當前標準化角色與權限
   const role: NormalizedRole = normalizeUserRole(currentUser);
-  const roleInfo: RoleInfo = ROLE_CONFIG[role];
+  const isTpmAdmin = isTpmAdminRole(currentUser?.role);
+  const roleInfo: RoleInfo = isTpmAdmin ? TPM_ADMIN_INFO : ROLE_CONFIG[role];
+  // 與伺服器端 accountScopeOf 同規則（管理者判斷沿用 normalizeUserRole）
+  const accountScope: AccountScope = role === 'admin' ? 'all' : isTpmAdmin ? 'yiehphui' : 'none';
   const permissions: RolePermissions = getRolePermissions(role, currentUser?.email);
 
   // 向下相容輔助屬性
@@ -369,6 +389,8 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         isAdmin,
         isEditor,
         isGuest,
+        isTpmAdmin,
+        accountScope,
         isLoaded,
         setIsAdmin: handleSetIsAdmin,
         isLoginDialogOpen,

@@ -22,6 +22,8 @@ export function serverRoleFromDb(input: { role?: string | null; department?: str
   const raw = (input.role || '').toLowerCase();
   if (raw === 'admin' || raw === 'super_admin') return 'admin';
   if (raw === 'management' || raw === 'execution' || raw === 'monitor' || raw === 'guest') return raw;
+  // 燁輝/管理者：模組權限與燁輝/其他相同（另有燁輝帳號管理，見 src/lib/module-access.ts）
+  if (raw === 'tpm_admin') return 'monitor';
   // 舊版角色：editor 且部門為 PM → management；其他舊版角色一律只讀（保守處理）
   if (raw === 'editor' && (input.department || '').toUpperCase() === 'PM') return 'management';
   if (raw === 'editor' || raw === 'viewer') return 'monitor';

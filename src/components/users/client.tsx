@@ -12,6 +12,7 @@ import { ResetPasswordDialog } from '@/components/users/reset-password-dialog';
 import { User, Client } from '@/types';
 import { useAdmin } from '@/components/admin-context';
 import { Users as UsersIcon } from 'lucide-react';
+import { isManagedYiehphuiAccount } from '@/lib/module-access';
 
 interface UsersClientProps {
   data: User[];
@@ -24,7 +25,10 @@ export function UsersClient({ data, clients = [] }: UsersClientProps) {
   const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
   const [selectedResetUser, setSelectedResetUser] = useState<User | null>(null);
 
-  const { isAdmin, isSuperAdmin, setIsLoginDialogOpen } = useAdmin();
+  const { isSuperAdmin, accountScope, setIsLoginDialogOpen } = useAdmin();
+  const isYiehphuiScope = accountScope === 'yiehphui';
+  // 燁輝/管理者只看得到自己能管理的燁輝一般帳號（伺服器端另有把關）
+  const rows = isYiehphuiScope ? data.filter((u) => isManagedYiehphuiAccount(u)) : data;
   const router = useRouter();
 
   const handleOpenForm = (user: User | null = null) => {
@@ -43,7 +47,7 @@ export function UsersClient({ data, clients = [] }: UsersClientProps) {
     setIsResetPasswordOpen(true);
   };
 
-  if (!isSuperAdmin) {
+  if (accountScope === 'none') {
     return (
       <div className="flex flex-col items-center justify-center py-16 px-4 text-center bg-card rounded-xl border border-slate-200 shadow-xs max-w-lg mx-auto mt-8">
         <div className="p-3 bg-blue-50 rounded-full text-blue-600 mb-3">
@@ -64,7 +68,11 @@ export function UsersClient({ data, clients = [] }: UsersClientProps) {
     <>
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <div className="text-xs">
-          {isSuperAdmin ? (
+          {isYiehphuiScope ? (
+            <span className="text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-md font-medium inline-block">
+              🛡️ 您是<strong>燁輝/管理者</strong>：只能新增、編輯、重設密碼與刪除<strong>燁輝帳號</strong>（@yiehphui.com.tw），新帳號一律為「燁輝/其他」權限。
+            </span>
+          ) : isSuperAdmin ? (
             <span className="text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-md font-medium inline-block">
               👑 您具有<strong>主管理員</strong>權限，可進行成員管理、升降階授權、設定登入密碼與刪除帳號。
             </span>
@@ -80,6 +88,7 @@ export function UsersClient({ data, clients = [] }: UsersClientProps) {
       </div>
 
       {(() => {
+        if (isYiehphuiScope) return null;
         const pendingEditUsers = data.filter((u) => u.status === 'pending_edit');
         if (pendingEditUsers.length === 0) return null;
         return (
@@ -101,9 +110,9 @@ export function UsersClient({ data, clients = [] }: UsersClientProps) {
         columns={columns({
           onEdit: handleOpenForm,
           onResetPassword: handleOpenResetPassword,
-          isSuperAdmin,
+          isSuperAdmin: true, // 能進到這裡就有帳號管理權限（範圍由 rows 與伺服器端限制）
         })}
-        data={data}
+        data={rows}
         searchKey="displayName"
         clients={clients}
       />
