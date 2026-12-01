@@ -43,6 +43,11 @@ import { lockPlanBaselineAction, publishPlanVersionAction, savePlanDraftAction }
 import { authorizeEdit } from './server-auth';
 import { planFromTemplate } from './plan';
 import { PLAN_TEMPLATES } from './templates';
+import { PROJECT_REVIEW_ACCESS } from '@/lib/module-access';
+
+// 2026-12-01 起「專案檢討」只開放管理者：非管理者在伺服器端一律先被這句擋下
+const REVIEW_LOCKED = PROJECT_REVIEW_ACCESS === 'admin-only';
+const LOCKED_MSG = '「專案檢討」目前僅開放管理者使用';
 
 const doc = planFromTemplate(PLAN_TEMPLATES[0], '2026-12-01');
 
@@ -62,14 +67,14 @@ describe('計畫排程寫入：伺服器端權限', () => {
       await publishPlanVersionAction('proj-1', doc, '原因'),
     ]) {
       expect(res.success).toBe(false);
-      if (!res.success) expect(res.message).toContain('僅管理員');
+      if (!res.success) expect(res.message).toContain(REVIEW_LOCKED ? LOCKED_MSG : '僅管理員');
     }
     expect(state.dbTouched).toBe(0);
   });
 
-  it('同一個負責 PM：實際進度／F/A／C/A 的權限不變（仍可編輯）', async () => {
+  it('同一個負責 PM：實際進度／F/A／C/A 只在專案檢討開放給 PM 後才可編輯', async () => {
     state.email = 'pm@example.com';
-    expect((await authorizeEdit('proj-1', 'review')).ok).toBe(true);
+    expect((await authorizeEdit('proj-1', 'review')).ok).toBe(!REVIEW_LOCKED);
     expect((await authorizeEdit('proj-1', 'plan')).ok).toBe(false);
   });
 
@@ -77,7 +82,7 @@ describe('計畫排程寫入：伺服器端權限', () => {
     state.email = 'client@example.com';
     const res = await savePlanDraftAction('proj-1', doc);
     expect(res.success).toBe(false);
-    if (!res.success) expect(res.message).toContain('只能檢視');
+    if (!res.success) expect(res.message).toContain(REVIEW_LOCKED ? LOCKED_MSG : '只能檢視');
   });
 
   it('沒有登入 cookie：請重新登入', async () => {

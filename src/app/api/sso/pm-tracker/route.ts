@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'node:crypto';
-import { createClient } from '@/lib/supabase/server';
+import { authorizePmTracker } from '@/lib/module-access-server';
 
 function base64url(input: Buffer | string): string {
   const buf = typeof input === 'string' ? Buffer.from(input, 'utf8') : input;
@@ -17,58 +17,23 @@ function signSsoTicket(payload: Record<string, unknown>, secret: string): string
   return `${header}.${body}.${sig}`;
 }
 
-export async function POST(req: NextRequest) {
+// 2026-12-01：PM Tracker 目前只開放管理者（src/lib/module-access.ts）。
+// 身分改以伺服器簽發的登入 cookie 為準，不再採信前端傳來的 email。
+export async function POST(_req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const email = String(body.email || '').trim().toLowerCase();
-    if (!email) {
-      return NextResponse.json({ message: '請先登入帳號' }, { status: 401 });
+    const access = await authorizePmTracker();
+    if (!access.ok) {
+      return NextResponse.json({ message: access.message, error: access.message }, { status: access.status });
     }
 
     const secret = process.env.SSO_SHARED_SECRET;
     if (!secret) {
-      return NextResponse.json({ message: '尚未設定 SSO_SHARED_SECRET' }, { status: 500 });
+      return NextResponse.json({ message: '尚未設定 SSO_SHARED_SECRET', error: '尚未設定 SSO_SHARED_SECRET' }, { status: 500 });
     }
 
-    let resolvedName = email;
-    let resolvedRole: 'ADMIN' | 'PM' | null = null;
-
-    if (email === 'admin@emmt.com.tw') {
-      resolvedName = 'admin';
-      resolvedRole = 'ADMIN';
-    } else {
-      const supabase = createClient();
-      const { data: dbUser } = await supabase
-        .from('users')
-        .select('email, display_name, role, department')
-        .ilike('email', email)
-        .maybeSingle();
-
-      if (!dbUser) {
-        return NextResponse.json({ message: '查無此帳號權限' }, { status: 403 });
-      }
-
-      const rawRole = String(dbUser.role || '').toLowerCase();
-      const dept = String(dbUser.department || '').toUpperCase();
-
-      if (rawRole === 'admin' || rawRole === 'super_admin') {
-        resolvedRole =
-          email === 'jamesyang@emmt.com.tw' || email === 'admin@emmt.com.tw' || dept !== 'PM'
-            ? 'ADMIN'
-            : 'PM';
-      } else if (rawRole === 'management' || (rawRole === 'editor' && dept === 'PM')) {
-        resolvedRole = 'PM';
-      }
-
-      resolvedName = dbUser.display_name || email;
-    }
-
-    if (!resolvedRole) {
-      return NextResponse.json(
-        { message: '僅管理者與億威 PM 可進入 EMMT PM Tracker' },
-        { status: 403 },
-      );
-    }
+    const email = access.email;
+    const resolvedName = email === 'admin@emmt.com.tw' ? 'admin' : access.displayName;
+    const resolvedRole = 'ADMIN' as const;
 
     const ticket = signSsoTicket(
       { email, name: resolvedName, role: resolvedRole },
@@ -82,6 +47,6 @@ export async function POST(req: NextRequest) {
       redirectUrl: `${trackerBase}/sso?ticket=${encodeURIComponent(ticket)}`,
     });
   } catch (err: any) {
-    return NextResponse.json({ message: err?.message || 'SSO 簽發失敗' }, { status: 500 });
+    return NextResponse.json({ message: err?.message || 'SSO 簽發失敗', error: err?.message || 'SSO 簽發失敗' }, { status: 500 });
   }
 }

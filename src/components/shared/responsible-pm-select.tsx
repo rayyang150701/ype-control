@@ -61,7 +61,7 @@ export function ResponsiblePmSelect({
       {notAccount && (
         <p className="mt-1 flex items-start gap-1 text-[11px] text-amber-700">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-          「{current}」不是系統帳號，請改選一位 PM，否則他無法在專案檢討會編輯此專案。
+          「{current}」不是系統帳號，請改選一位 PM，否則他無法在專案檢討編輯此專案。
         </p>
       )}
     </div>

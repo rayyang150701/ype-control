@@ -39,8 +39,8 @@ export function ReviewViewGate({ mode, children }: { mode: ReviewDataMode; child
   if (!permissions.projectReview.canView) {
     return (
       <div className="py-16 text-center text-slate-600">
-        <p className="font-semibold">此帳號沒有檢視「專案檢討會」的權限</p>
-        <p className="mt-1 text-sm">請登入有「專案檢討會」檢視權限的帳號（見權限管制表）。</p>
+        <p className="font-semibold">此帳號沒有檢視「專案檢討」的權限</p>
+        <p className="mt-1 text-sm">「專案檢討」目前僅開放管理者使用（見權限管制表）。</p>
       </div>
     );
   }

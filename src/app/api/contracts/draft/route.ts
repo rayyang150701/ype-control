@@ -6,6 +6,7 @@ import { renderPdfPages } from '@/lib/contracts/quote';
 import { DOCX_MIME, TEMPLATE_PATHS, downloadFile, isPetitionPath, signedDownloadUrl, uploadFile } from '@/lib/contracts/storage';
 import { missingFields, money, paymentSummary, rocDate, templateData } from '@/lib/contracts/types';
 import { taipeiToday } from '@/lib/ai-todo';
+import { authorizeContracts } from '@/lib/module-access-server';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -14,6 +15,8 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 60) |
 
 // 一次完成：讀簽呈 → AI 整理 → 依範本產出 Word 草稿。細節由 PM 在 Word 裡確認修改。
 export async function POST(request: NextRequest) {
+  const access = await authorizeContracts();
+  if (!access.ok) return NextResponse.json({ error: access.message }, { status: access.status });
   const body = await request.json().catch(() => null);
   if (!isPetitionPath(body?.path)) return NextResponse.json({ error: '請先上傳簽呈' }, { status: 400 });
   const pmNotes = typeof body?.pmNotes === 'string' ? body.pmNotes.trim().slice(0, 4000) : '';

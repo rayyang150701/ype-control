@@ -76,7 +76,7 @@ function NewProjectButton({ mode }: { mode: ReviewDataMode }) {
           if (proj?.id && proj.projectCategory === '已開案') {
             router.push(`/project-review/${encodeURIComponent(proj.id)}/plan`);
           } else {
-            toast({ title: '評估案不會出現在專案檢討會', description: '已在「專案待辦」建立；轉成已開案後才會出現在這裡。' });
+            toast({ title: '評估案不會出現在專案檢討', description: '已在「專案待辦」建立；轉成已開案後才會出現在這裡。' });
           }
         }}
       />
@@ -109,7 +109,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
       <ModeBanner mode={mode} notice={notice} />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">專案檢討會 · 多專案總表</h1>
+          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">專案檢討 · 多專案總表</h1>
           <p className="text-sm text-slate-600">
             {fmtDate(today)} · {withSchedule.length} 個專案有排程，{late.length} 個延誤中 · 依延遲天數排序（日曆天，比開案版本）
           </p>

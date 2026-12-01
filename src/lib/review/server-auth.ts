@@ -18,6 +18,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getProjectInfoForReview, syncCurrentUser } from '@/lib/actions';
 import { recordAuditLog } from '@/lib/audit';
 import { getSessionEmail, setSessionCookie } from '@/lib/session';
+import { PROJECT_REVIEW_ACCESS, isAdminAccount } from '@/lib/module-access';
 import type { AuditOperator } from '@/types';
 import { loadDatasetFromDb, isMissingTableError, supabaseConfigured } from './data';
 import { mergeImportedTasks } from './import';
@@ -40,6 +41,10 @@ export async function authorizeEdit(projectId: string, scope: EditScope = 'revie
   const user = await syncCurrentUser(email);
   if (!user) return { ok: false, message: '找不到此帳號，無法確認權限' };
   const role = serverRoleFromDb({ role: user.role, department: user.department });
+  // 2026-12-01：「專案檢討」目前只開放管理者（src/lib/module-access.ts）
+  if (PROJECT_REVIEW_ACCESS === 'admin-only' && !isAdminAccount({ role: user.role, department: user.department, email })) {
+    return { ok: false, message: '「專案檢討」目前僅開放管理者使用' };
+  }
   const project = await getProjectInfoForReview(projectId);
   if (!project) return { ok: false, message: '找不到這個專案' };
   const person = { displayName: user.displayName, email };
