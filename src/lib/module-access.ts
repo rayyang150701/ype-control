@@ -136,7 +136,7 @@ export const INTERNAL_COMPANY = '億威電子';
 
 /**
  * 假日管理（專案行程、專案檢討的「假日管理」）可以新增／修改／刪除假日的角色。
- * 2026-12-02 Ray 決定：只有 admin 與 management（億威 PM）。
+ * 2026-12-02 Ray 決定：只有 admin 與 management。
  * 其他能開假日管理的人（例如 execution）只能看清單，看不到新增／編輯／刪除（對話框 readOnly）。
  * 畫面（專案行程、專案檢討）與伺服器（saveHolidaysBatch／deleteHoliday）都讀這個設定。
  */
