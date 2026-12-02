@@ -135,11 +135,12 @@ export function accessRoleOf(user: {
 export const INTERNAL_COMPANY = '億威電子';
 
 /**
- * 假日管理（專案行程、專案檢討的「假日管理」按鈕）可以新增／修改／刪除假日的角色。
- * 目前和專案行程畫面一致：permissions.schedules.canManage（admin、management、execution）。
- * 若只要開放 admin 與 management，改成 ['admin', 'management']，並把畫面條件一起改掉。
+ * 假日管理（專案行程、專案檢討的「假日管理」）可以新增／修改／刪除假日的角色。
+ * 2026-12-02 Ray 決定：只有 admin 與 management（億威 PM）。
+ * 其他能開假日管理的人（例如 execution）只能看清單，看不到新增／編輯／刪除（對話框 readOnly）。
+ * 畫面（專案行程、專案檢討）與伺服器（saveHolidaysBatch／deleteHoliday）都讀這個設定。
  */
-export const HOLIDAY_EDIT_ROLES: readonly AccessRole[] = ['admin', 'management', 'execution'];
+export const HOLIDAY_EDIT_ROLES: readonly AccessRole[] = ['admin', 'management'];
 
 export function canEditHolidays(role: AccessRole): boolean {
   return HOLIDAY_EDIT_ROLES.includes(role);

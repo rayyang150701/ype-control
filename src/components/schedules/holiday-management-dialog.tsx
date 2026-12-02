@@ -23,6 +23,8 @@ interface HolidayManagementDialogProps {
   holidays: Holiday[];
   currentYear: number;
   onHolidaysChange: () => Promise<void> | void;
+  /** true＝只能看清單（沒有新增／編輯／刪除）；誰可以改見 src/lib/module-access.ts 的 HOLIDAY_EDIT_ROLES */
+  readOnly?: boolean;
 }
 
 export const HOLIDAY_PRESET_CATEGORIES = [
@@ -63,6 +65,7 @@ export function HolidayManagementDialog({
   holidays,
   currentYear,
   onHolidaysChange,
+  readOnly = false,
 }: HolidayManagementDialogProps) {
   const { toast } = useToast();
   const { setIsLoginDialogOpen } = useAdmin();
@@ -285,12 +288,19 @@ export function HolidayManagementDialog({
         <DialogHeader className="px-6 py-4 border-b bg-gray-50/80 sticky top-0 z-10">
           <DialogTitle className="text-lg font-bold text-gray-900 flex items-center gap-2">
             <CalendarDays className="w-5 h-5 text-red-600" />
-            假日管理 (放假類別與行事曆維護)
+            {readOnly ? '假日清單（僅能檢視）' : '假日管理 (放假類別與行事曆維護)'}
           </DialogTitle>
         </DialogHeader>
 
         <div className="p-6 space-y-6">
+          {readOnly && (
+            <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+              只有管理者與 PM 可以新增、修改或刪除假日；如需調整請洽管理者。
+            </p>
+          )}
+
           {/* 新增 / 編輯表單 */}
+          {!readOnly && (<>
           <form onSubmit={handleSave} className="bg-red-50/50 border border-red-100 rounded-xl p-4">
             <h3 className="text-xs font-bold text-red-700 uppercase tracking-wider mb-3">
               {editingHoliday ? '✏️ 編輯假日資訊' : '➕ 新增自訂假日'}
@@ -540,6 +550,7 @@ export function HolidayManagementDialog({
               </div>
             )}
           </div>
+          </>)}
 
           {/* 假日清單總覽 */}
           <div>
@@ -584,6 +595,7 @@ export function HolidayManagementDialog({
                               {holiday.name}
                             </span>
                           </div>
+                          {!readOnly && (
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0">
                             <button
                               type="button"
@@ -602,6 +614,7 @@ export function HolidayManagementDialog({
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
+                          )}
                         </div>
                       ))}
                     </div>

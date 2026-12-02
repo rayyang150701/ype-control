@@ -70,7 +70,7 @@ describe('假日管理：伺服器端權限', () => {
     expect(db.writes).toEqual([]);
   });
 
-  it.each(['client@example.com', 'guest@example.com'])('%s（燁輝/其他、訪客）→ 沒有修改假日的權限', async (email) => {
+  it.each(['exec@example.com', 'client@example.com', 'guest@example.com'])('%s（execution、monitor、guest）→ 沒有修改假日的權限', async (email) => {
     db.email = email;
     for (const res of [await saveHolidaysBatch([HOLIDAY]), await deleteHoliday('2028-01-04')]) {
       expect(res.success).toBe(false);
@@ -79,7 +79,7 @@ describe('假日管理：伺服器端權限', () => {
     expect(db.writes).toEqual([]);
   });
 
-  it.each(['admin@example.com', 'pm@example.com', 'exec@example.com'])('%s（和專案行程畫面同樣可管理）→ 儲存成功並寫修改紀錄', async (email) => {
+  it.each(['admin@example.com', 'pm@example.com'])('%s（admin、management）→ 儲存成功並寫修改紀錄', async (email) => {
     db.email = email;
     const res = await saveHolidaysBatch([HOLIDAY]);
     expect(res.success).toBe(true);
