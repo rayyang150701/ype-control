@@ -55,6 +55,7 @@ import { actualsFromTasks, calendarFromHolidays, runPlan, type CalendarHoliday, 
 import { CUSTOM_DEV_TEMPLATE_ID, DEFAULT_PLAN_TEMPLATE_ID, findPlanTemplate } from '@/lib/review/templates';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode, ScheduleImportFile } from '@/lib/review/types';
 import { PlanGantt } from './plan-gantt';
+import { HolidayButton } from './holiday-button';
 import { ProjectTabs } from './project-tabs';
 import { BackLink, ModeBanner, ReviewPrintStyles, ReviewViewGate, inputCls, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
@@ -371,7 +372,9 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
           email: currentUser?.email,
           username: currentUser?.username,
         })));
-  const calendar = useMemo(() => calendarFromHolidays(holidays), [holidays]);
+  // 假日在「假日管理」改完後，當場換成新的假日重算（不重新整理整頁，避免沒存的修改不見）
+  const [calHolidays, setCalHolidays] = useState<CalendarHoliday[]>(holidays);
+  const calendar = useMemo(() => calendarFromHolidays(calHolidays), [calHolidays]);
   const locked = !!ds.baseline;
   const actuals = useMemo(() => (locked ? actualsFromTasks(ds.tasks) : undefined), [locked, ds.tasks]);
   const saved = ds.plan?.draft ?? null;
@@ -428,6 +431,13 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
         {ds.project.name}
       </h1>
       <ProjectTabs projectId={pid} active="plan" mode={mode} />
+      <div className="mt-2 flex items-center justify-end gap-2 print:hidden">
+        <span className="text-xs text-slate-500">工作日曆：週一～五，扣公司假日、加補班日</span>
+        <HolidayButton
+          mode={mode}
+          onChanged={(list) => setCalHolidays(list.map((h) => ({ date: h.date, name: h.name, category: h.category })))}
+        />
+      </div>
     </>
   );
 

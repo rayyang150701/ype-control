@@ -14,6 +14,7 @@ import { computeProjectReview, signed, type ProjectSummary } from '@/lib/review/
 import { fmtDate } from '@/lib/review/dates';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
 import { DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, inputCls, withDemo } from './shared';
+import { HolidayButton } from './holiday-button';
 import { readDemoOverride } from './use-review-dataset';
 
 interface Props {
@@ -85,10 +86,13 @@ function NewProjectButton({ mode }: { mode: ReviewDataMode }) {
 }
 
 function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
+  // 假日改了 → 重新讀總表（各專案的自動順延用新的工作日曆）
+  const router = useRouter();
   const [datasets, setDatasets] = useState(initial);
   const [pm, setPm] = useState('');
   useEffect(() => {
-    if (mode === 'demo') setDatasets(initial.map((d) => readDemoOverride(d.project.id) ?? d));
+    // 展示模式：套用這個分頁改過的資料；正式資料：伺服器重新讀取後（router.refresh）換成最新的
+    setDatasets(mode === 'demo' ? initial.map((d) => readDemoOverride(d.project.id) ?? d) : initial);
   }, [mode, initial]);
 
   const rows = useMemo(
@@ -127,6 +131,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             <FileDown className="mr-1 h-4 w-4" />
             匯出 PDF
           </Button>
+          <HolidayButton mode={mode} onChanged={() => router.refresh()} />
           <NewProjectButton mode={mode} />
         </div>
       </div>

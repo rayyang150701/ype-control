@@ -15,6 +15,7 @@ import { Holiday } from '@/types/businessTrip';
 import { saveHoliday, saveHolidaysBatch, deleteHoliday } from '@/lib/actions';
 import { formatDate, isMakeupWorkday } from '@/lib/calendar-helper';
 import { useToast } from '@/hooks/use-toast';
+import { useAdmin } from '@/components/admin-context';
 
 interface HolidayManagementDialogProps {
   open: boolean;
@@ -64,6 +65,11 @@ export function HolidayManagementDialog({
   onHolidaysChange,
 }: HolidayManagementDialogProps) {
   const { toast } = useToast();
+  const { setIsLoginDialogOpen } = useAdmin();
+  /** 伺服器要求重新登入（沒有有效的登入憑證）→ 開登入視窗 */
+  const askLoginIfNeeded = (res: { needLogin?: boolean } | unknown) => {
+    if (res && typeof res === 'object' && 'needLogin' in res && (res as { needLogin?: boolean }).needLogin) setIsLoginDialogOpen(true);
+  };
   const [editingHoliday, setEditingHoliday] = useState<Holiday | null>(null);
   const [editingGroupIds, setEditingGroupIds] = useState<string[]>([]);
   const [formStartDate, setFormStartDate] = useState('');
@@ -197,6 +203,7 @@ export function HolidayManagementDialog({
         await onHolidaysChange();
       } else {
         toast({ variant: 'destructive', title: '儲存失敗', description: res.message });
+        askLoginIfNeeded(res);
       }
     } catch (err: any) {
       toast({ variant: 'destructive', title: '操作失敗', description: err.message });
@@ -215,6 +222,7 @@ export function HolidayManagementDialog({
         await onHolidaysChange();
       } else {
         toast({ variant: 'destructive', title: '刪除失敗', description: res.message });
+        askLoginIfNeeded(res);
       }
     } catch (err: any) {
       toast({ variant: 'destructive', title: '操作失敗', description: err.message });
@@ -233,13 +241,19 @@ export function HolidayManagementDialog({
       let count = 0;
       for (const t of selected) {
         const dateStr = `${quickAddYear}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
-        await saveHoliday({
+        const res = await saveHoliday({
           id: `h-${dateStr}`,
           date: dateStr,
           name: t.name,
           category: '國定假日',
           isStatutory: true,
         });
+        if (!res.success) {
+          toast({ variant: 'destructive', title: '新增失敗', description: res.message });
+          askLoginIfNeeded(res);
+          if (count) await onHolidaysChange();
+          return;
+        }
         count++;
       }
       toast({ title: '快速新增成功', description: `已成功儲存 ${count} 筆國定假日` });
