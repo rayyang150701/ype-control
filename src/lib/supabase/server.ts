@@ -3,6 +3,13 @@ import { createClient as createSupabaseClient, type SupabaseClient } from '@supa
 // Singleton instance with connection pooling
 let cachedClient: SupabaseClient | null = null;
 
+/**
+ * 資料庫請求一律不快取。
+ * Next.js 14 會快取伺服器端的 fetch（Vercel Data Cache 跨部署保留），supabase-js 底層用 fetch，
+ * 曾造成正式網站讀到舊資料（例：計畫排程草稿、假日清單停在幾天前的內容）。
+ */
+const noStoreFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: 'no-store' });
+
 export function createClient(): SupabaseClient {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -13,6 +20,7 @@ export function createClient(): SupabaseClient {
         persistSession: false,
         autoRefreshToken: false,
       },
+      global: { fetch: noStoreFetch },
     });
   }
   return cachedClient;
@@ -35,5 +43,6 @@ export function createAuthCheckClient(): SupabaseClient {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
+    global: { fetch: noStoreFetch },
   });
 }
