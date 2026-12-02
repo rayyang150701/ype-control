@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-const ROUTES = ['/dashboard', '/internal-tasks', '/ai-todo', '/schedules', '/project-review', '/km', '/pm-learning', '/users', '/clients'];
+const ROUTES = ['/dashboard', '/internal-tasks', '/ai-todo', '/schedules', '/project-review', '/users', '/clients'];
 
 /** 網址大小寫不同、夾空白或後面黏到標點文字時，找出原本要去的頁面 */
 function guessRoute(pathname: string): string | undefined {

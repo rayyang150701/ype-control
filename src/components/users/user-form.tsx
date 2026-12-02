@@ -403,7 +403,7 @@ export function UserForm({ isOpen, onClose, initialData, clients = [] }: UserFor
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="admin">👑 管理者 (全模組完全管理、專案MAP、帳號與客戶管理)</SelectItem>
+                        <SelectItem value="admin">👑 管理者 (全模組完全管理、帳號與客戶管理)</SelectItem>
                         <SelectItem value="management">💼 億威 PM (管制表、待辦、行程、MA回饋完全管理)</SelectItem>
                         <SelectItem value="execution">⚙️ 億威各部門 (行程完全管理；管制表、待辦檢視)</SelectItem>
                         <SelectItem value="tpm_admin">🛡️ 燁輝/管理者 (燁輝權限＋燁輝帳號新增、改密碼、刪除)</SelectItem>

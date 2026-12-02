@@ -140,26 +140,6 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       permissions: planMatrixRow(),
     },
     {
-      category: '專案 KM',
-      permissions: {
-        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        management: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        admin: { type: 'manage', text: '完全管理' },
-      },
-    },
-    {
-      category: '專案MAP',
-      permissions: {
-        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        execution: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        management: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        admin: { type: 'manage', text: '完全管理' },
-      },
-    },
-    {
       category: '帳號管理',
       note: '新增帳號、編輯、設定／重設密碼、刪除帳號（每個人都可以從右上角改自己的密碼）',
       permissions: {
