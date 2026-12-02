@@ -33,10 +33,10 @@ interface Props {
 
 function Stat({ label, children, sub }: { label: string; children: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-      <div className="text-[11px] font-semibold text-slate-500">{label}</div>
-      <div className="text-lg font-bold text-slate-900">{children}</div>
-      {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 print:px-2 print:py-1">
+      <div className="text-[11px] font-semibold text-slate-500 print:text-[10px] print:leading-tight">{label}</div>
+      <div className="text-lg font-bold text-slate-900 print:text-sm print:leading-tight">{children}</div>
+      {sub && <div className="text-[11px] text-slate-500 print:text-[9px] print:leading-tight">{sub}</div>}
     </div>
   );
 }
@@ -59,22 +59,24 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
   const pid = ds.project.id;
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-7xl print:max-w-none">
       <ReviewPrintStyles />
       <ModeBanner mode={mode} notice={notice} />
       <BackLink href={withDemo('/project-review', mode)} label="多專案總表" />
 
       {/* 標題列 */}
-      <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p className="text-xs text-slate-500">
-            專案進度與{base === 'baseline' ? '開案版本' : '上次檢討'}比較 · 檢討日 {fmtDate(today)}
-          </p>
-          <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl">
-            {ds.project.caseNumber && <span className="mr-2 text-slate-400">{ds.project.caseNumber}</span>}
-            {ds.project.name}
-          </h1>
-          <p className="text-sm text-slate-600">
+      <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between print:mt-0 print:gap-0">
+        <div className="print:flex print:w-full print:flex-wrap print:items-baseline print:justify-between print:gap-x-4">
+          <div>
+            <p className="text-xs text-slate-500 print:text-[10px] print:leading-tight">
+              專案進度與{base === 'baseline' ? '開案版本' : '上次檢討'}比較 · 檢討日 {fmtDate(today)}
+            </p>
+            <h1 className="text-xl font-extrabold text-slate-900 sm:text-2xl print:text-base print:leading-snug">
+              {ds.project.caseNumber && <span className="mr-2 text-slate-400">{ds.project.caseNumber}</span>}
+              {ds.project.name}
+            </h1>
+          </div>
+          <p className="text-sm text-slate-600 print:text-[11px]">
             負責人：{ds.project.responsiblePm || '未設定'}
             {ds.project.clientName && <span className="ml-3">客戶：{ds.project.clientName}</span>}
           </p>
@@ -145,7 +147,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">尚未匯入開案版本，延遲天數無法計算。</p>
           )}
           {/* 摘要 */}
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 print:mt-2 print:grid-cols-6">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6 print:mt-1.5 print:grid-cols-6 print:gap-1.5">
             <Stat label="完成進度">{summary.progress}%</Stat>
             <Stat label="原定完工">{fmtDate(summary.baselineFinish)}</Stat>
             <Stat label="預估完工">{fmtDate(summary.forecastFinish)}</Stat>
@@ -164,8 +166,8 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
           </div>
 
           {/* 甘特圖 */}
-          <section className="mt-4 rounded-xl border border-slate-200 bg-white p-3 break-inside-avoid print:mt-2 print:p-2">
-            <h2 className="mb-2 text-sm font-bold text-slate-800">甘特圖</h2>
+          <section className="mt-4 rounded-xl border border-slate-200 bg-white p-3 print:mt-1.5 print:rounded-lg print:p-2">
+            <h2 className="mb-2 text-sm font-bold text-slate-800 print:mb-1 print:text-xs">甘特圖</h2>
             <ReviewGantt rows={rows} base={base} lastReview={lastReview} today={today} />
           </section>
 
