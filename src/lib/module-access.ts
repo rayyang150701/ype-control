@@ -103,3 +103,44 @@ export function canManageAccount(scope: AccountScope, target: Parameters<typeof 
   if (scope === 'yiehphui') return !self && isManagedYiehphuiAccount(target);
   return false;
 }
+
+// ── 伺服器端的角色判斷（和畫面端 admin-context 的 normalizeUserRole 同一套規則）──────────
+//
+// 畫面上看到的角色（admin／management／execution／monitor／guest）在伺服器端用同一套規則推得，
+// 才不會出現「畫面有按鈕、伺服器卻拒絕」或反過來的情況。資料來源是 users 表（syncCurrentUser）。
+
+export function accessRoleOf(user: {
+  role?: string | null;
+  department?: string | null;
+  email?: string | null;
+  company?: string | null;
+}): AccessRole {
+  const raw = norm(user.role);
+  const dept = (user.department || '').trim().toUpperCase();
+  if (raw === 'admin' || raw === 'super_admin') return isAdminAccount(user) ? 'admin' : 'management';
+  if (raw === 'management' || raw === 'execution' || raw === 'monitor' || raw === 'guest') return raw;
+  if (raw === TPM_ADMIN_ROLE) return 'monitor';
+  if (raw === 'editor') {
+    if (dept === 'PM') return 'management';
+    if ((user.company || '') === YIEHPHUI_COMPANY || isYiehphuiEmail(user.email)) return 'monitor';
+    if ((user.company || '') === INTERNAL_COMPANY) return 'execution';
+    return 'monitor';
+  }
+  if (raw === 'viewer') return 'monitor';
+  return 'guest';
+}
+
+/** 公司內部帳號的公司名稱（users.client_name；舊版 editor 帳號靠它判斷是不是 execution，同 normalizeUserRole） */
+export const INTERNAL_COMPANY = '億威電子';
+
+/**
+ * 假日管理（專案行程、專案檢討的「假日管理」）可以新增／修改／刪除假日的角色。
+ * 2026-12-02 Ray 決定：只有 admin 與 management。
+ * 其他能開假日管理的人（例如 execution）只能看清單，看不到新增／編輯／刪除（對話框 readOnly）。
+ * 畫面（專案行程、專案檢討）與伺服器（saveHolidaysBatch／deleteHoliday）都讀這個設定。
+ */
+export const HOLIDAY_EDIT_ROLES: readonly AccessRole[] = ['admin', 'management'];
+
+export function canEditHolidays(role: AccessRole): boolean {
+  return HOLIDAY_EDIT_ROLES.includes(role);
+}

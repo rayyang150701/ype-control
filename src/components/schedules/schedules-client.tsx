@@ -63,6 +63,7 @@ import { TravelAnalyticsView } from './travel-analytics-view';
 import { TripFormDialog } from './trip-form-dialog';
 import { TripDetailDialog } from './trip-detail-dialog';
 import { HolidayManagementDialog } from './holiday-management-dialog';
+import { canEditHolidays, type AccessRole } from '@/lib/module-access';
 
 interface SchedulesClientProps {
   initialTrips: BusinessTrip[];
@@ -82,7 +83,7 @@ export function SchedulesClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const { permissions, isLoaded, setIsLoginDialogOpen, currentUser } = useAdmin();
+  const { permissions, isLoaded, setIsLoginDialogOpen, currentUser, role } = useAdmin();
 
   // 視圖切換狀態
   const [viewType, setViewType] = useState<CalendarViewType>('month');
@@ -1613,6 +1614,7 @@ export function SchedulesClient({
           onOpenChange={setShowHolidayModal}
           holidays={holidays}
           currentYear={currentYear}
+          readOnly={!canEditHolidays(role as AccessRole)}
           onHolidaysChange={async () => {
             const hData = await getHolidays();
             setHolidays(hData);

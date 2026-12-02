@@ -50,5 +50,5 @@ describe('loginUser', () => {
     expect(r.success).toBe(true);
     expect(calls.isolated).toBe(1);
     expect(calls.shared).toBe(0);
-  });
+  }, 30000); // 第一次載入 actions.ts 較慢，全部一起跑時可能超過預設 5 秒
 });

@@ -10,6 +10,7 @@ import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
 import { clearSessionCookie, getSessionEmail, setSessionCookie } from '@/lib/session';
 import { serverRoleFromDb } from '@/lib/review/permissions';
+import { accessRoleOf, canEditHolidays } from '@/lib/module-access';
 import { YIEHPHUI_COMPANY, accountScopeOf, canManageAccount, isYiehphuiEmail, type AccountScope } from '@/lib/module-access';
 
 export async function getAuditLogsAction(params?: any) {
@@ -4059,9 +4060,35 @@ export async function getHolidays(): Promise<Holiday[]> {
 }
 
 /**
+ * 假日管理的伺服器端權限（2026-12-02 補上；原本伺服器端沒有檢查）：
+ * 以登入時伺服器簽發的 httpOnly 簽章 cookie 取得登入者，角色以 users 表為準（accessRoleOf，和畫面同一套規則），
+ * 只有 HOLIDAY_EDIT_ROLES（src/lib/module-access.ts）可以新增／修改／刪除。
+ */
+async function authorizeHolidayEdit(): Promise<
+    { ok: true; operator: AuditOperator } | { ok: false; message: string; needLogin?: boolean }
+> {
+    const email = getSessionEmail();
+    if (!email) return { ok: false, needLogin: true, message: '為了確認身分，請重新登入一次後再修改假日' };
+    const user = await syncCurrentUser(email);
+    if (!user) return { ok: false, needLogin: true, message: '找不到此帳號，請重新登入' };
+    const role = accessRoleOf({ role: user.role, department: user.department, email, company: user.company });
+    if (!canEditHolidays(role)) return { ok: false, message: '沒有修改假日的權限' };
+    setSessionCookie(email);
+    return { ok: true, operator: { name: user.displayName || email, email, role, department: user.department } };
+}
+
+/** 假日改了：專案行程、專案檢討（計畫排程的工作日曆、自動順延）都要重新讀 */
+function revalidateHolidayPages() {
+    revalidatePath('/schedules');
+    revalidatePath('/project-review', 'layout');
+}
+
+/**
  * 批次新增或更新自訂假日 (支援連續假期起訖區間修改)
  */
 export async function saveHolidaysBatch(holidaysToSave: Holiday[], removeIdsOrDates?: string[]) {
+    const auth = await authorizeHolidayEdit();
+    if (!auth.ok) return { success: false as const, message: auth.message, needLogin: auth.needLogin };
     const supabase = getSupabaseClient();
     try {
         const { data: record } = await supabase
@@ -4095,7 +4122,16 @@ export async function saveHolidaysBatch(holidaysToSave: Holiday[], removeIdsOrDa
             updated_at: new Date().toISOString(),
         }, { onConflict: 'name' });
 
-        revalidatePath('/schedules');
+        revalidateHolidayPages();
+        const days = holidaysToSave.map((h) => h.date).sort();
+        await recordAuditLog({
+            operator: auth.operator,
+            actionType: 'OTHER',
+            actionLabel: '假日管理：儲存假日',
+            targetName: holidaysToSave[0]?.name,
+            summary: `儲存假日「${holidaysToSave[0]?.name ?? ''}」${days.length > 1 ? `${days[0]}～${days[days.length - 1]}（${days.length} 天）` : days[0] ?? ''}，類別：${holidaysToSave[0]?.category ?? '—'}${removeIdsOrDates?.length ? `；移除舊日期 ${removeIdsOrDates.length} 筆` : ''}`,
+            metadata: { saved: holidaysToSave.map((h) => ({ date: h.date, name: h.name, category: h.category })), removed: removeIdsOrDates ?? [] },
+        });
         return { success: true, message: `已成功儲存 ${holidaysToSave.length} 筆放假日設定！` };
     } catch (err: any) {
         console.error('批次儲存假日失敗:', err);
@@ -4114,6 +4150,8 @@ export async function saveHoliday(holiday: Holiday) {
  * 刪除自訂假日
  */
 export async function deleteHoliday(idOrDate: string) {
+    const auth = await authorizeHolidayEdit();
+    if (!auth.ok) return { success: false as const, message: auth.message, needLogin: auth.needLogin };
     const supabase = getSupabaseClient();
     try {
         const { data: record } = await supabase
@@ -4123,6 +4161,7 @@ export async function deleteHoliday(idOrDate: string) {
             .maybeSingle();
 
         let list: Holiday[] = record && record.notes ? JSON.parse(record.notes) : [];
+        const removed = list.filter((h) => h.id === idOrDate || h.date === idOrDate);
         list = list.filter((h) => h.id !== idOrDate && h.date !== idOrDate);
 
         await supabase.from('clients').upsert({
@@ -4132,7 +4171,15 @@ export async function deleteHoliday(idOrDate: string) {
             updated_at: new Date().toISOString(),
         }, { onConflict: 'name' });
 
-        revalidatePath('/schedules');
+        revalidateHolidayPages();
+        await recordAuditLog({
+            operator: auth.operator,
+            actionType: 'OTHER',
+            actionLabel: '假日管理：刪除假日',
+            targetName: removed[0]?.name,
+            summary: `刪除假日${removed.length ? removed.map((h) => `「${h.name}」${h.date}`).join('、') : `（${idOrDate}，自訂清單中沒有這筆）`}`,
+            metadata: { idOrDate, removed: removed.map((h) => ({ date: h.date, name: h.name, category: h.category })) },
+        });
         return { success: true, message: '已移除自訂假日！' };
     } catch (err: any) {
         console.error('刪除假日失敗:', err);
