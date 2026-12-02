@@ -430,16 +430,6 @@ export function Header() {
           ) : (
             permissions.showLockedTabs && <LockedTab label="🗓️ 專案檢討" />
           )}
-
-          {/* 8. 專案-KM - 僅 Admin (管理者) 可見，其他人看不到 */}
-          {permissions.km.canView && (
-            <NavTab href="/km" active={pathname.startsWith('/km')} label="📚 專案-KM" />
-          )}
-
-          {/* 9. 專案-Map - 僅 Admin (管理者) 可見，其他人看不到 */}
-          {permissions.map.canView && (
-            <NavTab href="/pm-learning" active={pathname.startsWith('/pm-learning')} label="🎯 專案-Map" />
-          )}
         </div>
         <div className="text-xs text-slate-500 font-medium hidden lg:block">
           {pathname.startsWith('/clients')
@@ -450,14 +440,10 @@ export function Header() {
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
             : pathname.startsWith('/contracts')
             ? '📝 合約生成工具：上傳簽呈，一鍵產出合約與驗收單 Word 草稿'
-            : pathname.startsWith('/km')
-            ? '📚 專案-KM：跨專案關鍵文件、教育訓練教材與驗收資料即時檢索'
             : pathname.startsWith('/project-review')
             ? '🗓️ 專案檢討：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/feedback')
             ? '💬 MA回饋：MA 年度整合提案問題回饋，燁輝 TPM 提問、億威統一回覆'
-            : pathname.startsWith('/pm-learning')
-            ? '🎯 專案-Map：億威電子 PMO 團隊培訓、職能發展與個人工作區'
             : pathname.startsWith('/internal-tasks')
             ? '🎯 專案待辦：內部專案管理視圖，掌握等誰處理與跟催期程'
             : '👁️ 客戶視圖：燁輝智慧製造方案進度總覽'}

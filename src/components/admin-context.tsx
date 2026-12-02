@@ -31,8 +31,6 @@ export interface RolePermissions {
   feedback: ModulePermission;
   pmTracker: ModulePermission;    // PM Tracker（僅管理者，見 src/lib/module-access.ts）
   contracts: ModulePermission;    // 合約生成工具（僅管理者與指定帳號，見 src/lib/module-access.ts）
-  km: ModulePermission;           // 專案 KM（僅管理者可見）
-  map: ModulePermission;          // 專案 MAP（僅管理者可見）
   /** 沒權限的頁籤是否以灰色顯示（億威內部才顯示灰色版，客戶完全看不到） */
   showLockedTabs: boolean;
 }
@@ -50,14 +48,14 @@ export const ROLE_CONFIG: Record<NormalizedRole, RoleInfo> = {
     role: 'admin',
     label: '管理者',
     badge: '👑 管理者',
-    desc: '系統最高權限（PM Tracker、合約生成工具、專案檢討、專案KM、專案MAP、帳號與客戶管理、全部模組完全管理）',
+    desc: '系統最高權限（PM Tracker、合約生成工具、專案檢討、帳號與客戶管理、全部模組完全管理）',
     icon: '👑',
   },
   management: {
     role: 'management',
     label: '億威 PM',
     badge: '💼 億威 PM',
-    desc: '專案管理權限（進度管制表、專案待辦、行程、MA回饋完全管理；合約生成工具、PM Tracker、專案檢討目前僅管理者可用（灰色顯示）；專案KM／MAP 僅管理者可見）',
+    desc: '專案管理權限（進度管制表、專案待辦、行程、MA回饋完全管理；合約生成工具、PM Tracker、專案檢討目前僅管理者可用（灰色顯示））',
     icon: '💼',
   },
   execution: {
@@ -121,8 +119,6 @@ function baseRolePermissions(role: NormalizedRole): BasePermissions {
         feedback: { canView: true, canManage: true },
         pmTracker: { canView: true, canManage: true },
         contracts: { canView: true, canManage: true },
-        km: { canView: true, canManage: true },
-        map: { canView: true, canManage: true },
       };
     case 'management':
       return {
@@ -133,8 +129,6 @@ function baseRolePermissions(role: NormalizedRole): BasePermissions {
         feedback: { canView: true, canManage: true },
         pmTracker: { canView: true, canManage: true },     // PM Tracker: 億威PM 完全管理
         contracts: { canView: true, canManage: true },     // 合約草稿: 億威PM 完全管理
-        km: { canView: false, canManage: false },          // 專案 KM: 僅 Admin 可見
-        map: { canView: false, canManage: false },         // 專案 MAP: 僅 Admin 可見
       };
     case 'execution':
       return {
@@ -145,8 +139,6 @@ function baseRolePermissions(role: NormalizedRole): BasePermissions {
         feedback: { canView: true, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
-        km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
-        map: { canView: false, canManage: false },          // 專案 MAP: 僅 Admin 可見
       };
     case 'monitor':
       return {
@@ -157,8 +149,6 @@ function baseRolePermissions(role: NormalizedRole): BasePermissions {
         feedback: { canView: true, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
-        km: { canView: false, canManage: false },           // 專案 KM: 僅 Admin 可見
-        map: { canView: false, canManage: false },          // 專案 MAP: 僅 Admin 可見
       };
     case 'guest':
     default:
@@ -170,8 +160,6 @@ function baseRolePermissions(role: NormalizedRole): BasePermissions {
         feedback: { canView: false, canManage: false },
         pmTracker: { canView: false, canManage: false },
         contracts: { canView: false, canManage: false },
-        km: { canView: false, canManage: false },
-        map: { canView: false, canManage: false },
       };
   }
 }
