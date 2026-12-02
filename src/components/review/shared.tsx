@@ -10,7 +10,7 @@ export function ReviewPrintStyles() {
   return (
     <style>{`
       @media print {
-        @page { size: A4 landscape; margin: 8mm; }
+        @page { size: A4 landscape; margin: 6mm; }
         html, body { background: #fff !important; }
         .review-print-color, .review-print-color * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       }
