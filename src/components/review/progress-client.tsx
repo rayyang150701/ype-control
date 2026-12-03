@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
 import { computeProjectReview, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
-import { fmtDate } from '@/lib/review/dates';
+import { diffDays, fmtDate } from '@/lib/review/dates';
 import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
 import type {
   DateStr,
@@ -29,7 +29,7 @@ interface Props {
   today: DateStr;
 }
 
-type Filter = 'week' | 'open' | 'all';
+type Filter = 'week' | 'open' | 'delayed' | 'needFa' | 'all';
 
 export function ProgressClient(props: Props) {
   return (
@@ -46,7 +46,23 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   const pid = ds.project.id;
 
   const leaves = view.rows.filter((r) => r.isLeaf && r.depth >= 1);
-  const shown = leaves.filter((r) => (filter === 'all' ? true : filter === 'open' ? !r.done : needsAttentionThisWeek(r, today)));
+  /** 自身延誤天數（被前面任務推遲的不算；提前或準時＝0） */
+  const ownDelayOf = (r: TaskRow) => (r.delayDays !== null ? Math.max(0, r.delayDays - r.pushedDays) : 0);
+  const faDaysOf = (r: TaskRow) => ds.delayReasons.filter((x) => x.taskId === r.task.id).reduce((s, x) => s + x.days, 0);
+  const isDelayed = (r: TaskRow) => ownDelayOf(r) > 0;
+  /** 有延誤但 F/A 還沒寫、或天數還沒寫滿 */
+  const needsFa = (r: TaskRow) => isDelayed(r) && faDaysOf(r) < ownDelayOf(r);
+  const matches = (r: TaskRow) =>
+    filter === 'all'
+      ? true
+      : filter === 'open'
+        ? !r.done
+        : filter === 'delayed'
+          ? isDelayed(r)
+          : filter === 'needFa'
+            ? needsFa(r)
+            : needsAttentionThisWeek(r, today);
+  const shown = leaves.filter(matches);
   const phaseRow = (r: TaskRow) => view.rows.find((x) => x.task.id === r.phaseId);
   const rowByUid = new Map(view.rows.map((x) => [x.task.uid, x]));
   /** 直屬上層摘要（不是階段本身時才顯示，例如「天車改裝」拆成子項目） */
@@ -59,6 +75,8 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   const counts = {
     week: leaves.filter((r) => needsAttentionThisWeek(r, today)).length,
     open: leaves.filter((r) => !r.done).length,
+    delayed: leaves.filter(isDelayed).length,
+    needFa: leaves.filter(needsFa).length,
     all: leaves.length,
   };
 
@@ -92,11 +110,13 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
         </p>
       )}
 
-      <div className="sticky top-0 z-20 -mx-4 mt-3 flex gap-1 bg-background/95 px-4 py-2 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-4 mt-3 flex flex-wrap gap-1 bg-background/95 px-4 py-2 backdrop-blur">
         {(
           [
             ['week', '本週該更新'],
             ['open', '未完成'],
+            ['delayed', '有延誤'],
+            ['needFa', '待寫 F/A'],
             ['all', '全部'],
           ] as [Filter, string][]
         ).map(([k, label]) => (
@@ -104,7 +124,20 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
             key={k}
             type="button"
             onClick={() => setFilter(k)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${filter === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}
+            title={
+              k === 'delayed'
+                ? '自身延誤天數大於 0 的任務（被前面任務推遲的天數不算）'
+                : k === 'needFa'
+                  ? '有延誤，但 F/A 還沒寫或天數還沒寫滿'
+                  : undefined
+            }
+            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
+              filter === k
+                ? 'bg-slate-800 text-white'
+                : (k === 'delayed' || k === 'needFa') && counts[k] > 0
+                  ? 'bg-red-50 text-red-700'
+                  : 'bg-slate-100 text-slate-600'
+            }`}
           >
             {label} <span className="opacity-70">{counts[k]}</span>
           </button>
@@ -113,7 +146,13 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
 
       {groups.length === 0 && (
         <p className="py-10 text-center text-sm text-slate-500">
-          {filter === 'week' ? '本週沒有需要更新的任務 👍' : '沒有任務'}
+          {filter === 'week'
+            ? '本週沒有需要更新的任務 👍'
+            : filter === 'needFa'
+              ? '延誤的任務都已寫好 F/A 👍'
+              : filter === 'delayed'
+                ? '目前沒有延誤的任務 👍'
+                : '沒有任務'}
         </p>
       )}
 
@@ -212,6 +251,9 @@ function TaskProgressCard({
     Number(percent) !== t.percent;
   const faTotal = reasons.reduce((s, r) => s + r.days, 0);
   const delay = row.delayDays;
+  /** 需要用 F/A 說明的自身延誤天數（被前面任務推遲的不算） */
+  const ownDelay = delay !== null ? Math.max(0, delay - row.pushedDays) : 0;
+  const faGap = ownDelay - faTotal;
 
   return (
     <div className={`rounded-xl border bg-white p-3 shadow-sm ${row.needsUpdate ? 'border-amber-300' : 'border-slate-200'}`}>
@@ -234,9 +276,12 @@ function TaskProgressCard({
         <dd className="text-right text-slate-700">
           {row.baseline ? `${fmtDate(row.baseline.start)} – ${fmtDate(row.baseline.finish)}` : row.addedAfterBaseline ? '開案後新增' : '—'}
         </dd>
-        <dt className="text-slate-500">目前排程</dt>
+        <dt className="text-slate-500">
+          目前排程
+          {row.done && t.actualFinish ? '（實際完成）' : !row.done && t.forecastFinish ? '（依預計完成）' : row.needsUpdate ? '（算到今天）' : ''}
+        </dt>
         <dd className="text-right text-slate-700">
-          {row.autoShifted ? `${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}` : `${fmtDate(t.start)} – ${fmtDate(t.finish)}`}
+          {`${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}`}
         </dd>
       </dl>
       {row.autoShifted && (
@@ -250,12 +295,25 @@ function TaskProgressCard({
         className="mt-2 grid grid-cols-2 gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
-          await onSave({
+          const newFinish = actualFinish || forecastFinish || null;
+          const ok = await onSave({
             actualStart: actualStart || null,
             actualFinish: actualFinish || null,
             forecastFinish: forecastFinish || null,
             percent: Number(percent) || 0,
           });
+          // F/A 連動：完成日（實際／預計）改了 → 最新一條 F/A 的天數跟著增減，讓 F/A 合計＝自身延誤；之後仍可手動改
+          if (ok && newFinish && row.current.finish && reasons.length > 0) {
+            const delta = diffDays(row.current.finish, newFinish);
+            if (delta !== 0) {
+              const target = [...reasons].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+              const others = faTotal - target.days;
+              const days = Math.max(0, ownDelay + delta - others);
+              if (days !== target.days) {
+                await onSaveFa(target.id, { taskId: t.id, category: target.category, description: target.description, days });
+              }
+            }
+          }
         }}
       >
         <label className="text-xs text-slate-600">
@@ -312,6 +370,28 @@ function TaskProgressCard({
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-bold text-slate-700">
             F/A 延誤原因{reasons.length > 0 && <span className="ml-1 font-normal text-slate-500">合計 {faTotal} 天</span>}
+            {reasons.length > 0 && ownDelay > 0 && faGap !== 0 && (
+              <span className="ml-2 font-normal text-amber-700">
+                {faGap > 0 ? `尚有 ${faGap} 天未說明` : `比延誤多 ${-faGap} 天`}（延誤 {ownDelay} 天）
+                {canEdit && reasons.length === 1 && (
+                  <button
+                    type="button"
+                    className="ml-1 font-semibold text-blue-700 hover:underline"
+                    disabled={busy}
+                    onClick={() =>
+                      onSaveFa(reasons[0].id, {
+                        taskId: t.id,
+                        category: reasons[0].category,
+                        description: reasons[0].description,
+                        days: ownDelay,
+                      })
+                    }
+                  >
+                    更新為 {ownDelay} 天
+                  </button>
+                )}
+              </span>
+            )}
           </span>
           {canEdit && faEditing === null && (
             <button type="button" className="flex items-center gap-0.5 text-xs text-blue-700" onClick={() => setFaEditing('new')}>
@@ -324,7 +404,14 @@ function TaskProgressCard({
           {reasons.map((r) =>
             faEditing === r.id ? (
               <li key={r.id}>
-                <FaForm taskId={t.id} initial={r} busy={busy} onCancel={() => setFaEditing(null)} onSubmit={(input) => onSaveFa(r.id, input)} />
+                <FaForm
+                  taskId={t.id}
+                  initial={r}
+                  suggestDays={ownDelay > 0 ? Math.max(0, ownDelay - (faTotal - r.days)) : undefined}
+                  busy={busy}
+                  onCancel={() => setFaEditing(null)}
+                  onSubmit={(input) => onSaveFa(r.id, input)}
+                />
               </li>
             ) : (
               <li key={r.id} className="flex items-start gap-2 text-sm">
@@ -382,6 +469,7 @@ function FaForm({
   taskId,
   initial,
   defaultDays = 0,
+  suggestDays,
   hint,
   busy,
   onCancel,
@@ -390,6 +478,8 @@ function FaForm({
   taskId: string;
   initial?: DelayReason;
   defaultDays?: number;
+  /** 編輯時建議的天數（依目前延誤自動計算） */
+  suggestDays?: number;
   hint?: React.ReactNode;
   busy: boolean;
   onCancel: () => void;
@@ -427,6 +517,11 @@ function FaForm({
           placeholder="天數"
         />
       </div>
+      {suggestDays !== undefined && String(suggestDays) !== days && (
+        <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setDays(String(suggestDays))}>
+          帶入目前延誤：{suggestDays} 天
+        </button>
+      )}
       <input
         className={inputCls}
         placeholder="原因說明（例：等待客戶產線停線排程）"
