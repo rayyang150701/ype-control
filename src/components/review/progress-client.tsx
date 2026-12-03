@@ -29,7 +29,7 @@ interface Props {
   today: DateStr;
 }
 
-type Filter = 'week' | 'open' | 'all';
+type Filter = 'week' | 'open' | 'delayed' | 'needFa' | 'all';
 
 export function ProgressClient(props: Props) {
   return (
@@ -46,7 +46,23 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   const pid = ds.project.id;
 
   const leaves = view.rows.filter((r) => r.isLeaf && r.depth >= 1);
-  const shown = leaves.filter((r) => (filter === 'all' ? true : filter === 'open' ? !r.done : needsAttentionThisWeek(r, today)));
+  /** 自身延誤天數（被前面任務推遲的不算；提前或準時＝0） */
+  const ownDelayOf = (r: TaskRow) => (r.delayDays !== null ? Math.max(0, r.delayDays - r.pushedDays) : 0);
+  const faDaysOf = (r: TaskRow) => ds.delayReasons.filter((x) => x.taskId === r.task.id).reduce((s, x) => s + x.days, 0);
+  const isDelayed = (r: TaskRow) => ownDelayOf(r) > 0;
+  /** 有延誤但 F/A 還沒寫、或天數還沒寫滿 */
+  const needsFa = (r: TaskRow) => isDelayed(r) && faDaysOf(r) < ownDelayOf(r);
+  const matches = (r: TaskRow) =>
+    filter === 'all'
+      ? true
+      : filter === 'open'
+        ? !r.done
+        : filter === 'delayed'
+          ? isDelayed(r)
+          : filter === 'needFa'
+            ? needsFa(r)
+            : needsAttentionThisWeek(r, today);
+  const shown = leaves.filter(matches);
   const phaseRow = (r: TaskRow) => view.rows.find((x) => x.task.id === r.phaseId);
   const rowByUid = new Map(view.rows.map((x) => [x.task.uid, x]));
   /** 直屬上層摘要（不是階段本身時才顯示，例如「天車改裝」拆成子項目） */
@@ -59,6 +75,8 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   const counts = {
     week: leaves.filter((r) => needsAttentionThisWeek(r, today)).length,
     open: leaves.filter((r) => !r.done).length,
+    delayed: leaves.filter(isDelayed).length,
+    needFa: leaves.filter(needsFa).length,
     all: leaves.length,
   };
 
@@ -92,11 +110,13 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
         </p>
       )}
 
-      <div className="sticky top-0 z-20 -mx-4 mt-3 flex gap-1 bg-background/95 px-4 py-2 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-4 mt-3 flex flex-wrap gap-1 bg-background/95 px-4 py-2 backdrop-blur">
         {(
           [
             ['week', '本週該更新'],
             ['open', '未完成'],
+            ['delayed', '有延誤'],
+            ['needFa', '待寫 F/A'],
             ['all', '全部'],
           ] as [Filter, string][]
         ).map(([k, label]) => (
@@ -104,7 +124,20 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
             key={k}
             type="button"
             onClick={() => setFilter(k)}
-            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${filter === k ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}
+            title={
+              k === 'delayed'
+                ? '自身延誤天數大於 0 的任務（被前面任務推遲的天數不算）'
+                : k === 'needFa'
+                  ? '有延誤，但 F/A 還沒寫或天數還沒寫滿'
+                  : undefined
+            }
+            className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
+              filter === k
+                ? 'bg-slate-800 text-white'
+                : (k === 'delayed' || k === 'needFa') && counts[k] > 0
+                  ? 'bg-red-50 text-red-700'
+                  : 'bg-slate-100 text-slate-600'
+            }`}
           >
             {label} <span className="opacity-70">{counts[k]}</span>
           </button>
@@ -113,7 +146,13 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
 
       {groups.length === 0 && (
         <p className="py-10 text-center text-sm text-slate-500">
-          {filter === 'week' ? '本週沒有需要更新的任務 👍' : '沒有任務'}
+          {filter === 'week'
+            ? '本週沒有需要更新的任務 👍'
+            : filter === 'needFa'
+              ? '延誤的任務都已寫好 F/A 👍'
+              : filter === 'delayed'
+                ? '目前沒有延誤的任務 👍'
+                : '沒有任務'}
         </p>
       )}
 
