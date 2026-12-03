@@ -86,4 +86,10 @@ describe('並行子項目的 F/A 只計入決定完工日的任務鏈', () => {
     const phase = computeProjectReview(dataset([r]), TODAY).phases[0];
     expect(phase.faTotal).toBe(103);
   });
+
+  it('第一層只有一個專案總列時，以第二層為階段（F/A 分階段顯示）', () => {
+    const view = computeProjectReview(dataset([reason('r1', 'C1', 103, '吊具整改延後')]), TODAY);
+    expect(view.phases.map((p) => p.row.task.name)).toEqual(['天車改裝']);
+    expect(view.phases[0].fa.map((g) => g.description)).toEqual(['吊具整改延後']);
+  });
 });
