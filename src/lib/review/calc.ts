@@ -8,7 +8,7 @@
  *   沒有相依（只有日期的舊匯入檔）→ 不順延，畫面註明。
  * - 摘要任務：開始＝子任務最早、完成＝子任務最晚。
  * - 完成%（同 MS Project）：最底層任務用自己的完成%（已完成＝100）；
- *   摘要任務＝Σ(子孫底層任務工期 × 完成%) ÷ Σ 工期；工期都是 0 時取平均。總專案完成度用同一套算法。
+ *   摘要任務＝Σ(子孫底層任務工期 × 完成%) ÷ Σ 工期，四捨五入、未全部完成最多 99；工期都是 0 時取平均。總專案完成度用同一套算法。
  * - 階段延遲拆成「被前面階段推遲」與「自身延誤」；「尚有 N 天未說明原因」只算自身延誤。
  * - 延遲天數＝目前完成日 − 開案版本完成日（日曆天）；比原定早＝負數（顯示「提前」）。
  * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
@@ -57,7 +57,7 @@ export interface TaskRow {
   /** 被系統依相依自動順延（日期不是負責人自己填的） */
   autoShifted: boolean;
   addedAfterBaseline: boolean;
-  /** 完成%（0–100，無條件捨去）：底層＝自己的完成%；摘要＝子孫底層任務依工期加權彙整 */
+  /** 完成%（0–100，同 MS Project：四捨五入、未全部完成最多 99）：底層＝自己的完成%；摘要＝子孫底層任務依工期加權彙整 */
   progress: number;
 }
 
@@ -252,7 +252,7 @@ export function buildTaskRows(
     if (row.baseline?.finish && row.current.finish) {
       row.delayDays = diffDays(row.baseline.finish, row.current.finish);
     }
-    row.progress = rollupPercent(dur, pts, count, pctSum);
+    row.progress = rollupPercent(dur, pts, count, pctSum, row.done);
     return { current: row.current, baseline: row.baseline, done: row.done, dur, pts, count, pctSum };
   };
 
@@ -260,10 +260,14 @@ export function buildTaskRows(
   return rows;
 }
 
-/** 依工期加權的完成%（無條件捨去，避免未全部完成卻顯示 100%）；工期都是 0 時取平均 */
-export function rollupPercent(dur: number, pts: number, count: number, pctSum: number): number {
+/**
+ * 依工期加權的完成%，規則同 MS Project（排程引擎以 289 個真實 .mpp 驗證過）：
+ * 四捨五入；子任務沒有全部完成時最多 99；工期都是 0 時取平均。
+ */
+export function rollupPercent(dur: number, pts: number, count: number, pctSum: number, allDone: boolean): number {
   if (count === 0) return 0;
-  return Math.floor(dur > 0 ? pts / dur : pctSum / count);
+  const p = Math.round((dur > 0 ? pts / dur : pctSum / count) + 1e-9);
+  return p >= 100 && !allDone ? 99 : Math.min(100, p);
 }
 
 function faKey(r: Pick<DelayReason, 'category' | 'description'>): string {
@@ -347,13 +351,13 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
   // 專案彙總
   const leaves = rows.filter((r) => r.isLeaf);
   const totalDur = leaves.reduce((s, r) => s + Math.max(r.task.durationDays, 0), 0);
-  const progress = leaves.length
-    ? Math.floor(
-        totalDur > 0
-          ? leaves.reduce((s, r) => s + Math.max(r.task.durationDays, 0) * (r.done ? 100 : r.task.percent), 0) / totalDur
-          : leaves.reduce((s, r) => s + (r.done ? 100 : r.task.percent), 0) / leaves.length,
-      )
-    : 0;
+  const progress = rollupPercent(
+    totalDur,
+    leaves.reduce((s, r) => s + Math.max(r.task.durationDays, 0) * (r.done ? 100 : r.task.percent), 0),
+    leaves.length,
+    leaves.reduce((s, r) => s + (r.done ? 100 : r.task.percent), 0),
+    leaves.every((r) => r.done),
+  );
   const top = rows.filter((r) => r.depth === 1);
   const baselineFinish = maxDate(...top.map((r) => r.baseline?.finish));
   const forecastFinish = maxDate(...top.map((r) => r.current.finish));

@@ -48,7 +48,7 @@ describe('降級使一般任務變成摘要時，保留它原本的工作', () =
     expect(parsePlanDoc(doc).ok).toBe(true);
   });
 
-  it('原工項沿用原本的工期、限制與任務代號；前置任務改指向原工項', () => {
+  it('原工項沿用原本的工期、限制與任務代號；前置相依留在摘要', () => {
     let doc = insertTask(base(), 2);
     doc = indentTask(doc, 2);
     const orig = doc.tasks[2];
@@ -56,10 +56,26 @@ describe('降級使一般任務變成摘要時，保留它原本的工作', () =
     expect(orig).toMatchObject({ key: 'k2', duration: 61, constraintType: 'SNET', constraintDate: '2026-07-15', level: 2 });
     expect(parent.key).not.toBe('k2');
     expect(parent).toMatchObject({ uid: 2, duration: 0, constraintType: 'ASAP' });
-    // 開工 → 原工項；摘要 → 測試（後續相依留在摘要）
-    expect(doc.links).toContainEqual({ pred: 1, succ: orig.uid, type: 'FS', lag: 0 });
+    // 前置與後續相依都留在摘要（摘要的前置條件會套用到所有子任務）
+    expect(doc.links).toContainEqual({ pred: 1, succ: 2, type: 'FS', lag: 0 });
     expect(doc.links).toContainEqual({ pred: 2, succ: 3, type: 'FS', lag: 0 });
-    expect(doc.links.some((l) => l.succ === 2)).toBe(false);
+  });
+
+  it('新增的子任務在摘要的前置完成後才開始，不會跑到專案開始日', () => {
+    const before = base();
+    // 讓「開工」有 20 天工期，前置完成日明顯晚於專案開始日
+    before.tasks[0] = { ...before.tasks[0], duration: 20 };
+    let doc = insertTask(before, 2);
+    doc = indentTask(doc, 2);
+    const r = runPlan(doc, CAL);
+    if (!r.ok) throw new Error(r.message);
+    const rowOf = (name: string) => r.rows[doc.tasks.findIndex((t) => t.name === name)];
+    const kickoffFinish = rowOf('開工').finish!;
+    // 新任務沒有自己的前置，但繼承摘要的前置（開工 FS）→ 在開工完成後才開始
+    expect(rowOf('新任務').start! > kickoffFinish).toBe(true);
+    expect(rowOf('新任務').start! > START).toBe(true);
+    // 摘要開始＝子任務最早開始，不會早於前置完成
+    expect(rowOf('天車改裝').start! > kickoffFinish).toBe(true);
   });
 
   it('原本沒有工作內容的任務不會多出原工項', () => {

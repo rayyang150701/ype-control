@@ -507,14 +507,15 @@ function shiftLevels(doc: PlanDoc, i: number, delta: number): PlanDoc {
  * 一般任務因為底下多了子任務而變成摘要時，摘要的工期改由子任務決定，原本的工期、限制、前置任務就不會再計算，
  * 後面相依它的任務會整串往前移。為避免這種情況，自動把它原本的工作移到第一個子任務「○○（原工項）」：
  * - 子任務沿用原本的工期、限制、實際進度，以及原本的任務代號（key），開案版本日期、實際進度、F/A 都跟著它；
- * - 指向它的前置任務改指向子任務；它指向後續任務的相依留在摘要（摘要完成＝子任務最晚完成）；
+ * - 前置與後續相依都留在摘要：摘要的前置條件會套用到它底下所有子任務（同 MS Project），
+ *   所以之後新增的子任務也會在前置完成後才開始；摘要完成＝子任務最晚完成；
  * - 摘要本身換新代號。
  * 原本沒有工作內容（工期 ≤ 1 天、無限制、無相依、無實際進度，例如剛新增還沒設定的任務）不處理。
  */
 function keepWorkOfNewSummaries(before: PlanDoc, after: PlanDoc): PlanDoc {
   const wasLeaf = new Set(before.tasks.filter((_, k) => !isSummaryAt(before.tasks, k)).map((t) => t.uid));
   let tasks = after.tasks.map((t) => ({ ...t }));
-  let links = after.links.map((l) => ({ ...l }));
+  const links = after.links.map((l) => ({ ...l }));
   let nextUid = after.nextUid;
   const keys = new Set(tasks.map((t) => t.key));
   const freshKey = (base: string) => {
@@ -551,7 +552,6 @@ function keepWorkOfNewSummaries(before: PlanDoc, after: PlanDoc): PlanDoc {
     };
     delete parent.actual;
     tasks = [...tasks.slice(0, i), parent, child, ...tasks.slice(i + 1)];
-    links = links.map((l) => (l.succ === t.uid ? { ...l, succ: childUid } : l));
     i++; // 跳過剛插入的子任務
   }
   return normalizePlan({ ...after, tasks, links, nextUid });
