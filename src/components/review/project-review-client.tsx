@@ -20,6 +20,8 @@ import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/revi
 import { PhaseCard } from './phase-card';
 import { ProjectTabs } from './project-tabs';
 import { SaveReviewDialog } from './review-dialogs';
+import { AiReviewButton } from './ai-review-dialog';
+import { useAdmin } from '@/components/admin-context';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
@@ -54,6 +56,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
   const [base, setBase] = useState<CompareBase>('baseline');
   const [saveOpen, setSaveOpen] = useState(false);
   const view = useMemo(() => computeProjectReview(ds, today), [ds, today]);
+  const { role } = useAdmin();
   const { summary, phases, rows, lastReview } = view;
   const pid = ds.project.id;
 
@@ -96,6 +99,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
               </button>
             ))}
           </div>
+          {role === 'admin' && summary.hasSchedule && <AiReviewButton view={view} ds={ds} live={mode === 'live'} />}
           <Button asChild variant="outline" size="sm">
             <Link href={withDemo(`/project-review/${pid}/progress`, mode)}>
               <ClipboardEdit className="mr-1 h-4 w-4" />
