@@ -10,7 +10,8 @@
  *
  * 為了不讓「匯入的排程」因為日曆差異（MS Project 的日曆和公司假日不完全一樣）出現假的延誤，
  * 引擎跑兩次：只有計畫（P）與計畫＋實際／預計（R）。只把 R 比 P 晚的天數加到原本的日期上；
- * 用本系統計畫排程建的專案 P 就等於原本日期，結果就是引擎推的日期。
+ * 用本系統計畫排程建的專案（有已發布的計畫）直接採用 R 的日期（opts.engineDates）：
+ * 原本日期是發布時連同實際進度一起推算的，和只看計畫的 P 不同，用差距相加會重複扣除、甚至落在假日。
  *
  * 沒有相依（例如只有日期的舊匯入檔）或引擎推不動（循環等）→ 不重推，維持原本做法，由畫面註明。
  * 開案版本與檢討紀錄快照完全不受影響（只改「目前」的推算）。
@@ -42,6 +43,7 @@ export function rescheduleCurrent(
   linksIn: ScheduleImportLink[],
   calendar: CalendarInput,
   today: DateStr,
+  opts: { engineDates?: boolean } = {},
 ): RescheduleResult {
   const empty = (status: RescheduleStatus, message?: string): RescheduleResult => ({ status, message, moved: new Map(), links: [] });
   const tasks = tasksIn.filter((t) => t.outlineLevel >= 1).slice().sort((a, b) => a.sort - b.sort);
@@ -103,6 +105,13 @@ export function rescheduleCurrent(
     const id = idOf.get(t.uid)!;
     const p = P.byId[id];
     const r = R.byId[id];
+    if (opts.engineDates) {
+      // 用本系統計畫排程建立的專案：直接採用引擎推算的日期（已含工作日曆、假日與所有前置的實際／預計日期）
+      const rf = d10(r.finish);
+      if (rf <= t.finish) continue;
+      moved.set(t.uid, { start: t.actualStart ?? d10(r.start), finish: rf });
+      continue;
+    }
     const shiftFinish = diffDays(d10(p.finish), d10(r.finish));
     if (shiftFinish <= 0) continue;
     const shiftStart = diffDays(d10(p.start), d10(r.start));
