@@ -6,7 +6,7 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
-import { computeProjectReview, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
+import { computeProjectReview, currentLinks, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
 import { diffDays, fmtDate } from '@/lib/review/dates';
 import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
 import type {
@@ -250,7 +250,7 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
               </button>
             </div>
             <p className="mb-1 px-1 text-[11px] text-slate-500">滑過或點左邊的任務卡，這裡會標示並捲到該任務。</p>
-            <ReviewGantt rows={view.rows} base="baseline" lastReview={ds.reviews[0] ?? null} today={today} highlightUid={activeUid} />
+            <ReviewGantt rows={view.rows} base="baseline" lastReview={ds.reviews[0] ?? null} today={today} highlightUid={activeUid} links={currentLinks(ds)} />
           </div>
         </aside>
       )}

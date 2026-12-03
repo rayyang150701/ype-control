@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch } from 'lucide-react';
 import { compareRangeFor, type CompareBase, type TaskRow } from '@/lib/review/calc';
 import { addDays, diffDays, fmtDate, maxDate, minDate } from '@/lib/review/dates';
 import { filterVisibleGanttRows, getCollapsibleUids, getDescendantCounts } from '@/lib/review/gantt-tree';
@@ -14,7 +14,11 @@ interface Props {
   today: DateStr;
   /** 標示並捲到這個任務（實際進度頁旁邊的計畫排程用） */
   highlightUid?: string | null;
+  /** 任務相依（uid 對 uid）；有傳才會出現「顯示相依線」切換 */
+  links?: { predId: string; succId: string; type: 'FS' | 'SS' | 'FF' | 'SF' }[];
 }
+
+type Seg = { d: string; red: boolean; ax: number; ay: number; dir: 1 | -1 };
 
 const monthStart = (d: DateStr) => `${d.slice(0, 7)}-01`;
 function nextMonth(d: DateStr): DateStr {
@@ -28,7 +32,23 @@ function nextMonth(d: DateStr): DateStr {
  * 紅色＝超過比較基準完成日的延誤段，紅線＝今天。
  * 支援個別階段收合／展開與一鍵全部展開／全部縮起（預設全部展開，不記憶）。
  */
-export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Props) {
+export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links }: Props) {
+  // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
+  const [showLinks, setShowLinks] = useState(false);
+  useEffect(() => {
+    try {
+      setShowLinks(localStorage.getItem('ype-gantt-show-links') === '1');
+    } catch {}
+  }, []);
+  const toggleLinks = () =>
+    setShowLinks((v) => {
+      try {
+        localStorage.setItem('ype-gantt-show-links', v ? '0' : '1');
+      } catch {}
+      return !v;
+    });
+  const rowsRef = useRef<HTMLDivElement | null>(null);
+  const [geo, setGeo] = useState<{ label: number; width: number; rows: Map<string, { top: number; h: number }> } | null>(null);
   useEffect(() => {
     if (!highlightUid) return;
     const el = document.querySelector(`[data-gantt-uid="${CSS.escape(highlightUid)}"]`);
@@ -67,6 +87,26 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Pro
     return { start, end, total, months };
   }, [allItems, today]);
 
+  // 量測每一列的位置與時間軸寬度（畫相依線用）
+  useLayoutEffect(() => {
+    if (!showLinks || !links?.length) return;
+    const el = rowsRef.current;
+    if (!el) return;
+    const measure = () => {
+      const first = el.querySelector('[data-gantt-uid]') as HTMLElement | null;
+      const label = (first?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+      const rowsMap = new Map<string, { top: number; h: number }>();
+      el.querySelectorAll<HTMLElement>('[data-gantt-uid]').forEach((n) => {
+        rowsMap.set(n.dataset.ganttUid!, { top: n.offsetTop, h: n.offsetHeight });
+      });
+      setGeo({ label, width: el.offsetWidth - label, rows: rowsMap });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showLinks, links, items]);
+
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
   const hasCollapsible = collapsibleUids.length > 0;
@@ -90,6 +130,39 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Pro
   const todayLeft = `${pos(today)}%`;
   const baseLabel = base === 'baseline' ? '開案版本' : '上次檢討';
 
+  const linkSegs: Seg[] = [];
+  if (showLinks && links?.length && geo && geo.width > 0) {
+    const byUid = new Map(items.map(({ r }) => [r.task.uid, r]));
+    const px = (d: DateStr) => (pos(d) / 100) * geo.width;
+    const pxEnd = (d: DateStr) => (pos(addDays(d, 1)) / 100) * geo.width;
+    const yOf = (r: TaskRow) => {
+      const g = geo.rows.get(r.task.uid);
+      return g ? g.top + g.h * 0.2 + (r.depth === 1 ? 4 : 6) : null;
+    };
+    for (const l of links) {
+      const p = byUid.get(l.predId);
+      const q = byUid.get(l.succId);
+      if (!p || !q || !p.current.start || !p.current.finish || !q.current.start || !q.current.finish) continue;
+      const y1 = yOf(p);
+      const y2 = yOf(q);
+      if (y1 === null || y2 === null) continue;
+      const fromEnd = l.type === 'FS' || l.type === 'FF';
+      const toEnd = l.type === 'FF' || l.type === 'SF';
+      const x1 = fromEnd ? pxEnd(p.current.finish) : px(p.current.start);
+      const x2 = toEnd ? pxEnd(q.current.finish) : px(q.current.start);
+      const out = fromEnd ? 6 : -6; // 先往外走一小段
+      const into = toEnd ? 6 : -6; // 從外側接近
+      const xa = x1 + out;
+      const xb = x2 + into;
+      const midY = y2 > y1 ? y2 - geo.rows.get(q.task.uid)!.h * 0.45 : y2 + geo.rows.get(q.task.uid)!.h * 0.45;
+      const d =
+        (fromEnd && !toEnd && xb >= xa) || (!fromEnd && !toEnd && xb <= xa) || (toEnd && fromEnd && xb >= xa)
+          ? `M${x1},${y1} H${xa} V${y2} H${x2}`
+          : `M${x1},${y1} H${xa} V${midY} H${xb} V${y2} H${x2}`;
+      linkSegs.push({ d, red: q.pushedDays > 0 || q.autoShifted, ax: x2, ay: y2, dir: toEnd ? -1 : 1 });
+    }
+  }
+
   return (
     <div className="review-print-color">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 print:mb-1 print:gap-x-3 print:text-[10px]">
@@ -98,6 +171,19 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Pro
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-emerald-500" />已完成</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-red-500" />延誤段</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-red-600" />今天 {fmtDate(today)}</span>
+        {links && links.length > 0 && (
+          <button
+            type="button"
+            onClick={toggleLinks}
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition print:hidden ${
+              showLinks ? 'border-blue-400 bg-blue-50 text-blue-700' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+            }`}
+            title="畫出任務之間的相依（前置 → 後續）；紅線＝被前面任務推遲"
+          >
+            <GitBranch className="h-3.5 w-3.5" />
+            {showLinks ? '隱藏相依線' : '顯示相依線'}
+          </button>
+        )}
         {hasCollapsible && (
           <div className="ml-auto flex items-center gap-1.5 print:hidden">
             <button
@@ -136,6 +222,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Pro
             </div>
           </div>
 
+          <div ref={rowsRef} className="relative">
           {items.map(({ r, cmp }) => {
             const cur = r.current;
             const isPhase = r.depth === 1;
@@ -225,6 +312,24 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Pro
               </div>
             );
           })}
+          {showLinks && geo && linkSegs.length > 0 && (
+            <svg
+              className="pointer-events-none absolute top-0 z-[5]"
+              style={{ left: geo.label, width: geo.width, height: '100%' }}
+              aria-hidden="true"
+            >
+              {linkSegs.map((g, i) => (
+                <g key={i} className={g.red ? 'text-red-500' : 'text-blue-600'}>
+                  <path d={g.d} fill="none" stroke="currentColor" strokeWidth={1.2} opacity={0.85} />
+                  <path
+                    d={`M${g.ax},${g.ay} l${-5 * g.dir},-3.5 l0,7 z`}
+                    fill="currentColor"
+                  />
+                </g>
+              ))}
+            </svg>
+          )}
+          </div>
         </div>
       </div>
     </div>

@@ -13,7 +13,7 @@ import {
   saveCorrectiveActionAction,
   saveReviewSnapshotAction,
 } from '@/lib/review/actions';
-import { computeProjectReview, signed, type CompareBase } from '@/lib/review/calc';
+import { computeProjectReview, currentLinks, signed, type CompareBase } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demoSaveFa, demoSaveReview } from '@/lib/review/demo-mutations';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
@@ -161,7 +161,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
           {/* 甘特圖 */}
           <section className="mt-4 rounded-xl border border-slate-200 bg-white p-3 print:mt-1.5 print:rounded-lg print:p-2">
             <h2 className="mb-2 text-sm font-bold text-slate-800 print:mb-1 print:text-xs">甘特圖</h2>
-            <ReviewGantt rows={rows} base={base} lastReview={lastReview} today={today} />
+            <ReviewGantt rows={rows} base={base} lastReview={lastReview} today={today} links={currentLinks(ds)} />
           </section>
 
           {/* 階段卡 */}
