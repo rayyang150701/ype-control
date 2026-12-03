@@ -820,7 +820,17 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
                       />
                     </td>
                     <td className="px-1.5">
-                      {summary ? (
+                      {summary && t.keepFrame ? (
+                        <span className="flex items-center gap-1 px-1.5 text-xs text-indigo-700" title="母項目保留原本的時程，子任務排在這個範圍內；子任務超出時才順延">
+                          保留原時段 {t.duration} 天
+                          {t.constraintType !== 'ASAP' && `（${PLAN_CONSTRAINT_LABELS[t.constraintType].replace('…', fmtDate(t.constraintDate))}）`}
+                          {!ro && (
+                            <button type="button" className="ml-1 text-slate-400 hover:text-red-600" onClick={() => apply(updateTask(doc, t.uid, { keepFrame: false }))}>
+                              取消
+                            </button>
+                          )}
+                        </span>
+                      ) : summary ? (
                         <span className="px-1.5 text-xs text-slate-400">—</span>
                       ) : ro ? (
                         <span className="px-1.5 text-xs text-slate-700">

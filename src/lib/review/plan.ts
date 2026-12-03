@@ -40,6 +40,11 @@ export interface PlanTask {
    * 鎖定後就從計畫中移除（之後以「實際進度」頁的資料為準）。
    */
   actual?: PlanTaskActual;
+  /**
+   * 保留原時段：一般任務因為底下多了子任務而變成摘要時設定。摘要沿用自己原本的工期與限制當作框架：
+   * 子任務預設排在框架內（不早於框架開始），摘要完成＝max(原本完成, 子任務最晚完成)。
+   */
+  keepFrame?: boolean;
 }
 
 export interface PlanTaskActual {
@@ -504,57 +509,23 @@ function shiftLevels(doc: PlanDoc, i: number, delta: number): PlanDoc {
 }
 
 /**
- * 一般任務因為底下多了子任務而變成摘要時，摘要的工期改由子任務決定，原本的工期、限制、前置任務就不會再計算，
- * 後面相依它的任務會整串往前移。為避免這種情況，自動把它原本的工作移到第一個子任務「○○（原工項）」：
- * - 子任務沿用原本的工期、限制、實際進度，以及原本的任務代號（key），開案版本日期、實際進度、F/A 都跟著它；
- * - 前置與後續相依都留在摘要：摘要的前置條件會套用到它底下所有子任務（同 MS Project），
- *   所以之後新增的子任務也會在前置完成後才開始；摘要完成＝子任務最晚完成；
- * - 摘要本身換新代號。
- * 原本沒有工作內容（工期 ≤ 1 天、無限制、無相依、無實際進度，例如剛新增還沒設定的任務）不處理。
+ * 一般任務因為底下多了子任務而變成摘要時，母項目的時程不應改變（2026-12-03 Ray 定案）：
+ * 標記 keepFrame，摘要沿用原本的工期與限制當作框架，子任務預設排在框架內，
+ * 子任務超出框架時摘要與後續任務才順延。任務代號、相依都不動。
  */
 function keepWorkOfNewSummaries(before: PlanDoc, after: PlanDoc): PlanDoc {
   const wasLeaf = new Set(before.tasks.filter((_, k) => !isSummaryAt(before.tasks, k)).map((t) => t.uid));
-  let tasks = after.tasks.map((t) => ({ ...t }));
-  const links = after.links.map((l) => ({ ...l }));
-  let nextUid = after.nextUid;
-  const keys = new Set(tasks.map((t) => t.key));
-  const freshKey = (base: string) => {
-    let k = base;
-    let n = 2;
-    while (keys.has(k)) k = `${base}-${n++}`;
-    keys.add(k);
-    return k;
-  };
-  for (let i = 0; i < tasks.length; i++) {
-    const t = tasks[i];
-    if (!wasLeaf.has(t.uid) || !isSummaryAt(tasks, i)) continue;
-    // 剛新增、還沒設定的任務（預設工期 1 天、無限制、無相依）視為沒有工作內容
+  const tasks = after.tasks.map((t, i) => {
+    if (!wasLeaf.has(t.uid) || !isSummaryAt(after.tasks, i) || t.keepFrame) return t;
+    // 剛新增、還沒設定的任務（預設工期 1 天、無限制、無相依）不需要保留
     const hasWork =
       t.duration > 1 ||
       t.constraintType !== 'ASAP' ||
       !!t.actual ||
-      links.some((l) => l.succ === t.uid || l.pred === t.uid);
-    if (!hasWork) continue;
-    const childUid = nextUid++;
-    const child: PlanTask = {
-      ...t,
-      uid: childUid,
-      key: t.key,
-      name: `${t.name}（原工項）`,
-      level: t.level + 1,
-    };
-    const parent: PlanTask = {
-      ...t,
-      key: freshKey(`p${childUid}s`),
-      duration: 0,
-      constraintType: 'ASAP',
-      constraintDate: null,
-    };
-    delete parent.actual;
-    tasks = [...tasks.slice(0, i), parent, child, ...tasks.slice(i + 1)];
-    i++; // 跳過剛插入的子任務
-  }
-  return normalizePlan({ ...after, tasks, links, nextUid });
+      after.links.some((l) => l.succ === t.uid || l.pred === t.uid);
+    return hasWork ? { ...t, keepFrame: true } : t;
+  });
+  return normalizePlan({ ...after, tasks });
 }
 
 /** 降級（往右縮排）：連同子任務 */

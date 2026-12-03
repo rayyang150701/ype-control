@@ -172,6 +172,7 @@ const planTaskSchema = z.object({
   constraintDate: dateOrNull,
   owner: z.string().max(100).default(''),
   note: z.string().max(1000).default(''),
+  keepFrame: z.boolean().optional(),
   actual: z
     .object({
       start: dateOrNull,
