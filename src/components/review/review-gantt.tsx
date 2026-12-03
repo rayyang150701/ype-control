@@ -30,6 +30,7 @@ function nextMonth(d: DateStr): DateStr {
 /**
  * 甘特圖：灰色細條＝比較基準（開案版本或上次檢討），彩色條＝目前（實際／預估），
  * 紅色＝超過比較基準完成日的延誤段，紅線＝今天。
+ * 和開案版本比時，一般任務的延誤再拆成：橘色＝被前置任務推遲（虛線＝推遲造成的空檔），紅色＝自身延誤（需寫 F/A）。
  * 支援個別階段收合／展開與一鍵全部展開／全部縮起（預設全部展開，不記憶）。
  */
 export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links }: Props) {
@@ -183,7 +184,14 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-6 rounded bg-slate-400" />{baseLabel}</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-blue-500" />目前（進行中／預估）</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-emerald-500" />已完成</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-red-500" />延誤段</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-red-500" />{base === 'baseline' ? '自身延誤（需寫 F/A）' : '延誤段'}</span>
+        {base === 'baseline' && (
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-6 rounded-sm bg-orange-400" />
+            <span className="inline-block w-5 border-t-2 border-dashed border-orange-400" />
+            被前置任務推遲
+          </span>
+        )}
         <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-red-600" />今天 {fmtDate(today)}</span>
         {links && links.length > 0 && (
           <button
@@ -247,6 +255,14 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             const late = cmp?.finish && cur.finish && cur.finish > cmp.finish && cur.start;
             const lateStart = late ? maxDate(addDays(cmp!.finish!, 1), cur.start)! : null;
             const delay = cmp?.finish && cur.finish ? diffDays(cmp.finish, cur.finish) : null;
+            // 一般任務、和開案版本比：延誤拆成「被前置推遲」與「自身延誤」
+            const split = base === 'baseline' && !canCollapse && late && lateStart && delay !== null && delay > 0;
+            const pushed = split ? Math.min(r.pushedDays, delay!) : 0;
+            const own = split ? delay! - pushed : 0;
+            const redStart = split && own > 0 ? maxDate(lateStart!, addDays(cur.finish!, -own + 1))! : null;
+            const orangeEnd = split && pushed > 0 ? (redStart ? addDays(redStart, -1) : cur.finish!) : null;
+            const gapStart = split && pushed > 0 ? addDays(cmp!.finish!, 1) : null;
+            const gapEnd = gapStart && cur.start && cur.start > gapStart ? addDays(cur.start, -1) : null;
             return (
               <div
                 key={r.task.id}
@@ -298,8 +314,12 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                     {r.progress}%
                   </span>
                   {delay !== null && delay !== 0 && (
-                    <span className={`shrink-0 text-[10px] font-bold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                    <span
+                      className={`shrink-0 text-[10px] font-bold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-600'}`}
+                      title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
+                    >
                       {delay > 0 ? `+${delay}` : delay}
+                      {split && pushed > 0 && <span className="ml-0.5 font-semibold text-orange-500">(推{pushed})</span>}
                     </span>
                   )}
                 </div>
@@ -314,7 +334,29 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                       title={`目前：${fmtDate(cur.start)} – ${fmtDate(cur.finish)}`}
                     />
                   )}
-                  {late && lateStart && lateStart <= cur.finish! && (
+                  {split && gapStart && gapEnd && (
+                    <div
+                      className="absolute border-t-2 border-dashed border-orange-400"
+                      style={{ ...span(gapStart, gapEnd), top: 'calc(20% + 5px)', height: 0 }}
+                      title={`被前置任務推遲：${fmtDate(gapStart)} – ${fmtDate(gapEnd)}`}
+                    />
+                  )}
+                  {/* 有推遲空檔時，Bar 本身就是工作時間（維持原色）；與原定時段重疊時，超出原定的推遲段才塗橘色 */}
+                  {split && orangeEnd && !gapEnd && lateStart! <= orangeEnd && (
+                    <div
+                      className="absolute h-3 rounded-sm bg-orange-400 print:h-2"
+                      style={{ ...span(lateStart!, orangeEnd), top: '20%' }}
+                      title={`被前置任務推遲（${pushed} 天）`}
+                    />
+                  )}
+                  {split && redStart && redStart <= cur.finish! && (
+                    <div
+                      className="absolute h-3 rounded-sm bg-red-500 print:h-2"
+                      style={{ ...span(redStart, cur.finish!), top: '20%' }}
+                      title={`自身延誤 ${own} 天（需寫 F/A）：${fmtDate(redStart)} – ${fmtDate(cur.finish)}`}
+                    />
+                  )}
+                  {!split && late && lateStart && lateStart <= cur.finish! && (
                     <div
                       className={`absolute rounded-sm bg-red-500 ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
                       style={{ ...span(lateStart, cur.finish!), top: isPhase ? '25%' : '20%' }}
