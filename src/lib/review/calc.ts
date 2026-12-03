@@ -351,7 +351,9 @@ function prevPhase(snapshot: ReviewSnapshot | undefined, uid: string): ReviewSna
 }
 
 export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr): ProjectReviewView {
-  const resched = rescheduleCurrent(ds.tasks, currentLinks(ds), ds.calendar ?? DEFAULT_CALENDAR, today);
+  const resched = rescheduleCurrent(ds.tasks, currentLinks(ds), ds.calendar ?? DEFAULT_CALENDAR, today, {
+    engineDates: !!ds.plan?.published,
+  });
   const rows = buildTaskRows(ds, today, resched.moved);
   const push = resched.status === 'engine' ? pushAnalysis(rows, resched.links) : null;
   const rowById = new Map(rows.map((r) => [r.task.id, r]));
