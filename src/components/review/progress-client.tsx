@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
 import { computeProjectReview, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
-import { fmtDate } from '@/lib/review/dates';
+import { diffDays, fmtDate } from '@/lib/review/dates';
 import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
 import type {
   DateStr,
@@ -212,6 +212,9 @@ function TaskProgressCard({
     Number(percent) !== t.percent;
   const faTotal = reasons.reduce((s, r) => s + r.days, 0);
   const delay = row.delayDays;
+  /** 需要用 F/A 說明的自身延誤天數（被前面任務推遲的不算） */
+  const ownDelay = delay !== null ? Math.max(0, delay - row.pushedDays) : 0;
+  const faGap = ownDelay - faTotal;
 
   return (
     <div className={`rounded-xl border bg-white p-3 shadow-sm ${row.needsUpdate ? 'border-amber-300' : 'border-slate-200'}`}>
@@ -234,9 +237,12 @@ function TaskProgressCard({
         <dd className="text-right text-slate-700">
           {row.baseline ? `${fmtDate(row.baseline.start)} – ${fmtDate(row.baseline.finish)}` : row.addedAfterBaseline ? '開案後新增' : '—'}
         </dd>
-        <dt className="text-slate-500">目前排程</dt>
+        <dt className="text-slate-500">
+          目前排程
+          {row.done && t.actualFinish ? '（實際完成）' : !row.done && t.forecastFinish ? '（依預計完成）' : row.needsUpdate ? '（算到今天）' : ''}
+        </dt>
         <dd className="text-right text-slate-700">
-          {row.autoShifted ? `${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}` : `${fmtDate(t.start)} – ${fmtDate(t.finish)}`}
+          {`${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}`}
         </dd>
       </dl>
       {row.autoShifted && (
@@ -250,12 +256,25 @@ function TaskProgressCard({
         className="mt-2 grid grid-cols-2 gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
-          await onSave({
+          const newFinish = actualFinish || forecastFinish || null;
+          const ok = await onSave({
             actualStart: actualStart || null,
             actualFinish: actualFinish || null,
             forecastFinish: forecastFinish || null,
             percent: Number(percent) || 0,
           });
+          // F/A 連動：完成日（實際／預計）改了 → 最新一條 F/A 的天數跟著增減，讓 F/A 合計＝自身延誤；之後仍可手動改
+          if (ok && newFinish && row.current.finish && reasons.length > 0) {
+            const delta = diffDays(row.current.finish, newFinish);
+            if (delta !== 0) {
+              const target = [...reasons].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+              const others = faTotal - target.days;
+              const days = Math.max(0, ownDelay + delta - others);
+              if (days !== target.days) {
+                await onSaveFa(target.id, { taskId: t.id, category: target.category, description: target.description, days });
+              }
+            }
+          }
         }}
       >
         <label className="text-xs text-slate-600">
@@ -312,6 +331,28 @@ function TaskProgressCard({
         <div className="flex items-baseline justify-between">
           <span className="text-xs font-bold text-slate-700">
             F/A 延誤原因{reasons.length > 0 && <span className="ml-1 font-normal text-slate-500">合計 {faTotal} 天</span>}
+            {reasons.length > 0 && ownDelay > 0 && faGap !== 0 && (
+              <span className="ml-2 font-normal text-amber-700">
+                {faGap > 0 ? `尚有 ${faGap} 天未說明` : `比延誤多 ${-faGap} 天`}（延誤 {ownDelay} 天）
+                {canEdit && reasons.length === 1 && (
+                  <button
+                    type="button"
+                    className="ml-1 font-semibold text-blue-700 hover:underline"
+                    disabled={busy}
+                    onClick={() =>
+                      onSaveFa(reasons[0].id, {
+                        taskId: t.id,
+                        category: reasons[0].category,
+                        description: reasons[0].description,
+                        days: ownDelay,
+                      })
+                    }
+                  >
+                    更新為 {ownDelay} 天
+                  </button>
+                )}
+              </span>
+            )}
           </span>
           {canEdit && faEditing === null && (
             <button type="button" className="flex items-center gap-0.5 text-xs text-blue-700" onClick={() => setFaEditing('new')}>
@@ -324,7 +365,14 @@ function TaskProgressCard({
           {reasons.map((r) =>
             faEditing === r.id ? (
               <li key={r.id}>
-                <FaForm taskId={t.id} initial={r} busy={busy} onCancel={() => setFaEditing(null)} onSubmit={(input) => onSaveFa(r.id, input)} />
+                <FaForm
+                  taskId={t.id}
+                  initial={r}
+                  suggestDays={ownDelay > 0 ? Math.max(0, ownDelay - (faTotal - r.days)) : undefined}
+                  busy={busy}
+                  onCancel={() => setFaEditing(null)}
+                  onSubmit={(input) => onSaveFa(r.id, input)}
+                />
               </li>
             ) : (
               <li key={r.id} className="flex items-start gap-2 text-sm">
@@ -382,6 +430,7 @@ function FaForm({
   taskId,
   initial,
   defaultDays = 0,
+  suggestDays,
   hint,
   busy,
   onCancel,
@@ -390,6 +439,8 @@ function FaForm({
   taskId: string;
   initial?: DelayReason;
   defaultDays?: number;
+  /** 編輯時建議的天數（依目前延誤自動計算） */
+  suggestDays?: number;
   hint?: React.ReactNode;
   busy: boolean;
   onCancel: () => void;
@@ -427,6 +478,11 @@ function FaForm({
           placeholder="天數"
         />
       </div>
+      {suggestDays !== undefined && String(suggestDays) !== days && (
+        <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setDays(String(suggestDays))}>
+          帶入目前延誤：{suggestDays} 天
+        </button>
+      )}
       <input
         className={inputCls}
         placeholder="原因說明（例：等待客戶產線停線排程）"
