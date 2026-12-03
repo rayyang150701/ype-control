@@ -48,6 +48,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
       return !v;
     });
   const rowsRef = useRef<HTMLDivElement | null>(null);
+  const linksKey = useMemo(() => (links ?? []).map((l) => `${l.predId}>${l.succId}:${l.type}`).join('|'), [links]);
+  const visibleKey = useMemo(() => rows.map((r) => r.task.uid).join('|'), [rows]);
   const [geo, setGeo] = useState<{ label: number; width: number; rows: Map<string, { top: number; h: number }> } | null>(null);
   useEffect(() => {
     if (!highlightUid) return;
@@ -99,13 +101,25 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
       el.querySelectorAll<HTMLElement>('[data-gantt-uid]').forEach((n) => {
         rowsMap.set(n.dataset.ganttUid!, { top: n.offsetTop, h: n.offsetHeight });
       });
-      setGeo({ label, width: el.offsetWidth - label, rows: rowsMap });
+      setGeo((prev) => {
+        const sameRows =
+          prev &&
+          prev.label === label &&
+          prev.width === el.offsetWidth - label &&
+          prev.rows.size === rowsMap.size &&
+          [...rowsMap].every(([k, v]) => {
+            const o = prev.rows.get(k);
+            return o && o.top === v.top && o.h === v.h;
+          });
+        return sameRows ? prev : { label, width: el.offsetWidth - label, rows: rowsMap };
+      });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showLinks, links, items]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showLinks, linksKey, visibleKey, collapsedUids]);
 
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
@@ -181,7 +195,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             title="畫出任務之間的相依（前置 → 後續）；紅線＝被前面任務推遲"
           >
             <GitBranch className="h-3.5 w-3.5" />
-            {showLinks ? '隱藏相依線' : '顯示相依線'}
+            {showLinks ? '相依線：隱藏' : '相依線：顯示'}
           </button>
         )}
         {hasCollapsible && (
@@ -193,7 +207,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
               className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronsUpDown className="h-3.5 w-3.5" />
-              全部展開
+              階段全部展開
             </button>
             <button
               type="button"
@@ -202,7 +216,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
               className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ChevronsDownUp className="h-3.5 w-3.5" />
-              全部縮起
+              階段全部縮起
             </button>
           </div>
         )}
