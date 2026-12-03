@@ -172,6 +172,13 @@ const planTaskSchema = z.object({
   constraintDate: dateOrNull,
   owner: z.string().max(100).default(''),
   note: z.string().max(1000).default(''),
+  actual: z
+    .object({
+      start: dateOrNull,
+      finish: dateOrNull,
+      percent: z.number().min(0).max(100),
+    })
+    .optional(),
 });
 
 const planLinkSchema = z.object({
