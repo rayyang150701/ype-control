@@ -131,7 +131,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             <Link href={withDemo(`/project-review/${pid}/plan`, mode)} className="mx-1 font-semibold text-blue-700 hover:underline">
               計畫排程
             </Link>
-            建立並鎖定為開案版本{canEdit ? '，或按「匯入排程」上傳開案版本 JSON' : ''}。
+            建立並鎖定為開案版本{canEdit ? '，或按「匯入排程」上傳開案版本（MS Project XML 或 JSON）' : ''}。
           </p>
         </div>
       ) : (
