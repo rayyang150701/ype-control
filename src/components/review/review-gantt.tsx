@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
 import { compareRangeFor, type CompareBase, type TaskRow } from '@/lib/review/calc';
 import { addDays, diffDays, fmtDate, maxDate, minDate } from '@/lib/review/dates';
@@ -12,6 +12,8 @@ interface Props {
   base: CompareBase;
   lastReview: ReviewRecord | null;
   today: DateStr;
+  /** 標示並捲到這個任務（實際進度頁旁邊的計畫排程用） */
+  highlightUid?: string | null;
 }
 
 const monthStart = (d: DateStr) => `${d.slice(0, 7)}-01`;
@@ -26,7 +28,12 @@ function nextMonth(d: DateStr): DateStr {
  * 紅色＝超過比較基準完成日的延誤段，紅線＝今天。
  * 支援個別階段收合／展開與一鍵全部展開／全部縮起（預設全部展開，不記憶）。
  */
-export function ReviewGantt({ rows, base, lastReview, today }: Props) {
+export function ReviewGantt({ rows, base, lastReview, today, highlightUid }: Props) {
+  useEffect(() => {
+    if (!highlightUid) return;
+    const el = document.querySelector(`[data-gantt-uid="${CSS.escape(highlightUid)}"]`);
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [highlightUid]);
   const [collapsedUids, setCollapsedUids] = useState<Set<string>>(() => new Set());
 
   const collapsibleUids = useMemo(() => getCollapsibleUids(rows), [rows]);
@@ -142,7 +149,10 @@ export function ReviewGantt({ rows, base, lastReview, today }: Props) {
             return (
               <div
                 key={r.task.id}
-                className={`flex border-b border-slate-100 last:border-b-0 print:break-inside-avoid ${isPhase ? 'bg-slate-50/70' : ''}`}
+                data-gantt-uid={r.task.uid}
+                className={`flex border-b border-slate-100 last:border-b-0 print:break-inside-avoid ${
+                  highlightUid === r.task.uid ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : isPhase ? 'bg-slate-50/70' : ''
+                }`}
               >
                 <div
                   className="sticky left-0 z-10 flex w-44 shrink-0 items-center gap-1 border-r border-slate-200 px-2 py-1 text-xs sm:w-56 print:static print:w-52 print:py-0 print:text-[10px] print:leading-tight"
