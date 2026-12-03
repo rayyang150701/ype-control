@@ -178,6 +178,14 @@ export function ReviewGantt({ rows, base, lastReview, today }: Props) {
                       {r.task.name}
                     </span>
                   )}
+                  <span
+                    className={`shrink-0 text-[10px] tabular-nums print:text-[9px] ${
+                      r.progress >= 100 ? 'text-emerald-600' : canCollapse ? 'font-bold text-slate-700' : 'text-slate-500'
+                    }`}
+                    title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
+                  >
+                    {r.progress}%
+                  </span>
                   {delay !== null && delay !== 0 && (
                     <span className={`shrink-0 text-[10px] font-bold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                       {delay > 0 ? `+${delay}` : delay}
