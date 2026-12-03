@@ -7,6 +7,8 @@
  * - 有相依時，再用排程引擎把上面的日期往後推（reschedule.ts）：前面的任務晚了，後面的任務自動順延。
  *   沒有相依（只有日期的舊匯入檔）→ 不順延，畫面註明。
  * - 摘要任務：開始＝子任務最早、完成＝子任務最晚。
+ * - 完成%（同 MS Project）：最底層任務用自己的完成%（已完成＝100）；
+ *   摘要任務＝Σ(子孫底層任務工期 × 完成%) ÷ Σ 工期；工期都是 0 時取平均。總專案完成度用同一套算法。
  * - 階段延遲拆成「被前面階段推遲」與「自身延誤」；「尚有 N 天未說明原因」只算自身延誤。
  * - 延遲天數＝目前完成日 − 開案版本完成日（日曆天）；比原定早＝負數（顯示「提前」）。
  * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
@@ -55,6 +57,8 @@ export interface TaskRow {
   /** 被系統依相依自動順延（日期不是負責人自己填的） */
   autoShifted: boolean;
   addedAfterBaseline: boolean;
+  /** 完成%（0–100，無條件捨去）：底層＝自己的完成%；摘要＝子孫底層任務依工期加權彙整 */
+  progress: number;
 }
 
 export interface PhaseFa {
@@ -182,7 +186,8 @@ export function buildTaskRows(
 
   const rows: TaskRow[] = [];
 
-  type Agg = { current: DateRange; baseline: DateRange | null; done: boolean };
+  /** dur/pts：底層任務工期與「工期×完成%」的總和；count/pctSum：工期都是 0 時改用平均 */
+  type Agg = { current: DateRange; baseline: DateRange | null; done: boolean; dur: number; pts: number; count: number; pctSum: number };
   const visit = (t: SchedTask, phaseId: string | null): Agg => {
     const kids = children.get(t.uid) ?? [];
     const myPhase = t.outlineLevel === 1 ? t.id : phaseId;
@@ -199,8 +204,13 @@ export function buildTaskRows(
       pushedDays: 0,
       autoShifted: false,
       addedAfterBaseline: !!ds.baseline && !baseMap.has(t.uid),
+      progress: 0,
     };
     rows.push(row);
+    let dur = 0;
+    let pts = 0;
+    let count = 0;
+    let pctSum = 0;
 
     if (kids.length === 0) {
       const c = leafCurrent(t, today);
@@ -212,6 +222,11 @@ export function buildTaskRows(
         row.current = { start: m.start ?? c.range.start, finish: m.finish };
         row.autoShifted = true;
       }
+      const pct = c.done ? 100 : Math.max(0, Math.min(100, t.percent || 0));
+      dur = Math.max(t.durationDays, 0);
+      pts = dur * pct;
+      count = 1;
+      pctSum = pct;
     } else {
       const aggs = kids.map((k) => visit(k, myPhase));
       row.current = {
@@ -219,6 +234,12 @@ export function buildTaskRows(
         finish: maxDate(...aggs.map((a) => a.current.finish)),
       };
       row.done = aggs.every((a) => a.done);
+      for (const a of aggs) {
+        dur += a.dur;
+        pts += a.pts;
+        count += a.count;
+        pctSum += a.pctSum;
+      }
       // 摘要的開案版本日期：快照裡有就用快照（MS Project 會存摘要列），沒有就用子任務彙總
       if (!row.baseline || !row.baseline.finish) {
         const bs = aggs.map((a) => a.baseline).filter((b): b is DateRange => !!b);
@@ -231,11 +252,18 @@ export function buildTaskRows(
     if (row.baseline?.finish && row.current.finish) {
       row.delayDays = diffDays(row.baseline.finish, row.current.finish);
     }
-    return { current: row.current, baseline: row.baseline, done: row.done };
+    row.progress = rollupPercent(dur, pts, count, pctSum);
+    return { current: row.current, baseline: row.baseline, done: row.done, dur, pts, count, pctSum };
   };
 
   for (const t of children.get('__root__') ?? []) visit(t, null);
   return rows;
+}
+
+/** 依工期加權的完成%（無條件捨去，避免未全部完成卻顯示 100%）；工期都是 0 時取平均 */
+export function rollupPercent(dur: number, pts: number, count: number, pctSum: number): number {
+  if (count === 0) return 0;
+  return Math.floor(dur > 0 ? pts / dur : pctSum / count);
 }
 
 function faKey(r: Pick<DelayReason, 'category' | 'description'>): string {

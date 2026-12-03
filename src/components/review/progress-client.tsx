@@ -48,6 +48,12 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   const leaves = view.rows.filter((r) => r.isLeaf && r.depth >= 1);
   const shown = leaves.filter((r) => (filter === 'all' ? true : filter === 'open' ? !r.done : needsAttentionThisWeek(r, today)));
   const phaseRow = (r: TaskRow) => view.rows.find((x) => x.task.id === r.phaseId);
+  const rowByUid = new Map(view.rows.map((x) => [x.task.uid, x]));
+  /** 直屬上層摘要（不是階段本身時才顯示，例如「天車改裝」拆成子項目） */
+  const parentSummary = (r: TaskRow) => {
+    const p = r.task.parentUid ? rowByUid.get(r.task.parentUid) : undefined;
+    return p && p.task.id !== r.phaseId ? p : undefined;
+  };
   const rename = (taskId: string, name: string) =>
     run(() => renameTaskAction(pid, taskId, name), (cur) => demoRenameTask(cur, taskId, name));
   const counts = {
@@ -121,9 +127,30 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
             ) : (
               g.phase?.task.name ?? '其他'
             )}
+            {g.phase && g.editable && (
+              <span
+                className={`ml-2 text-xs font-semibold ${g.phase.progress >= 100 ? 'text-emerald-600' : 'text-slate-600'}`}
+                title="子任務依工期加權彙整（同 MS Project）"
+              >
+                完成 {g.phase.progress}%
+              </span>
+            )}
           </h2>
           <div className="space-y-3">
-            {g.items.map((r) => (
+            {g.items.map((r, idx) => (
+              <div key={`wrap:${r.task.id}`}>
+              {(() => {
+                const ps = parentSummary(r);
+                const prev = idx > 0 ? parentSummary(g.items[idx - 1]) : undefined;
+                if (!ps || ps.task.id === prev?.task.id) return null;
+                return (
+                  <p className="mb-1.5 mt-1 text-xs font-semibold text-slate-600">
+                    ▸ {ps.task.wbs && <span className="mr-1 text-slate-400">{ps.task.wbs}</span>}
+                    {ps.task.name}
+                    <span className={`ml-2 ${ps.progress >= 100 ? 'text-emerald-600' : 'text-slate-700'}`}>完成 {ps.progress}%</span>
+                  </p>
+                );
+              })()}
               <TaskProgressCard
                 key={`${r.task.id}:${r.task.actualStart}:${r.task.actualFinish}:${r.task.forecastFinish}:${r.task.percent}`}
                 row={r}
@@ -137,6 +164,7 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
                 onSaveFa={(id, input) => run(() => saveDelayReasonAction(pid, id, input), (cur) => demoSaveFa(cur, id, input))}
                 onDeleteFa={(id) => run(() => deleteDelayReasonAction(pid, id), (cur) => demoDeleteFa(cur, id))}
               />
+              </div>
             ))}
           </div>
         </section>
