@@ -347,7 +347,15 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
                     <span className="min-w-0 flex-1">
                       <span className="mr-1 rounded bg-slate-100 px-1 text-[11px] text-slate-600">{g.category}</span>
                       {g.description}
-                      <span className="ml-1 font-semibold text-red-700">（{g.days} D）</span>
+                      <span className={`ml-1 font-semibold ${g.parallel ? 'text-slate-400 line-through' : 'text-red-700'}`}>（{g.days} D）</span>
+                      {g.parallel && (
+                        <span
+                          className="ml-1 rounded bg-slate-100 px-1 text-[10px] font-semibold text-slate-500"
+                          title="這條原因寫在並行的任務上，該任務沒有決定階段完成日，不計入「尚有 N 天未說明」"
+                        >
+                          並行，未影響完工
+                        </span>
+                      )}
                       {isNew && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">新</span>}
                       {g.taskNames.length > 0 && <span className="ml-1 text-[11px] text-slate-400">— {g.taskNames.join('、')}</span>}
                     </span>

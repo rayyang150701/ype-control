@@ -14,6 +14,9 @@
  * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
  * - 階段＝第一層任務（outlineLevel 1）。
  * - F/A 依所屬階段彙總；同一原因（分類＋說明相同）跨多個任務只列一次，天數取最大值。
+ * - 「尚有 N 天未說明」只計入決定階段完成日的任務鏈上的 F/A（2026-12-03 Ray 決定）：
+ *   完成日＝階段完成日的底層任務，加上把它們往後推的前置任務（遞迴）；並行、被蓋過的任務 F/A
+ *   照樣列出但標「並行，未影響完工」，不計入。寫在階段或摘要本身的 F/A 一律計入。
  */
 
 import type {
@@ -69,6 +72,8 @@ export interface PhaseFa {
   days: number;
   taskNames: string[];
   reasons: DelayReason[];
+  /** 這條原因只寫在並行、未決定階段完成日的任務上 → 不計入「尚有 N 天未說明」 */
+  parallel?: boolean;
 }
 
 export interface PhaseChange {
@@ -300,6 +305,37 @@ function groupFa(reasons: DelayReason[], taskName: (id: string) => string): Phas
   return Array.from(map.values()).sort((a, b) => b.days - a.days);
 }
 
+/**
+ * 決定階段完成日的任務鏈：完成日＝階段完成日的底層任務，
+ * 加上把它們往後推的前置任務（只看同一階段內、完成日最晚的前置，遞迴）。
+ */
+export function drivingTaskIds(
+  phase: TaskRow,
+  rows: TaskRow[],
+  links: { predId: string; succId: string }[],
+): Set<string> {
+  const leaves = rows.filter((r) => r.isLeaf && r.phaseId === phase.task.id);
+  const finish = phase.current.finish;
+  const out = new Set<string>();
+  if (!finish) return out;
+  const byUid = new Map(leaves.map((r) => [r.task.uid, r]));
+  const stack = leaves.filter((r) => r.current.finish === finish);
+  while (stack.length) {
+    const r = stack.pop()!;
+    if (out.has(r.task.id)) continue;
+    out.add(r.task.id);
+    if (r.pushedDays <= 0 && !r.autoShifted) continue;
+    const preds = links
+      .filter((l) => l.succId === r.task.uid)
+      .map((l) => byUid.get(l.predId))
+      .filter((p): p is TaskRow => !!p && !!p.current.finish);
+    if (!preds.length) continue;
+    const latest = maxDate(...preds.map((p) => p.current.finish));
+    for (const p of preds) if (p.current.finish === latest) stack.push(p);
+  }
+  return out;
+}
+
 function prevPhase(snapshot: ReviewSnapshot | undefined, uid: string): ReviewSnapshotPhase | undefined {
   return snapshot?.phases.find((p) => p.uid === uid);
 }
@@ -317,8 +353,18 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
     .filter((r) => r.depth === 1)
     .map((row) => {
       const inPhase = (taskId: string) => rowById.get(taskId)?.phaseId === row.task.id;
-      const fa = groupFa(ds.delayReasons.filter((r) => inPhase(r.taskId)), taskName);
-      const faTotal = fa.reduce((s, g) => s + g.days, 0);
+      const driving = drivingTaskIds(row, rows, currentLinks(ds));
+      const counted = (taskId: string) => {
+        const t = rowById.get(taskId);
+        return !t || !t.isLeaf || driving.has(taskId); // 寫在階段／摘要本身的 F/A 一律計入
+      };
+      const phaseReasons = ds.delayReasons.filter((r) => inPhase(r.taskId));
+      const fa = groupFa(phaseReasons, taskName).map((g) => ({
+        ...g,
+        parallel: g.reasons.every((r) => !counted(r.taskId)),
+      }));
+      // 只計入決定完成日的任務鏈；同一原因跨多個任務取最大值
+      const faTotal = groupFa(phaseReasons.filter((r) => counted(r.taskId)), taskName).reduce((s, g) => s + g.days, 0);
       const ca = ds.correctiveActions
         .filter((c) => c.phaseTaskId === row.task.id)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
