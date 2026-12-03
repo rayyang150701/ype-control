@@ -61,10 +61,12 @@ describe('完成% 依工期加權彙整（同 MS Project）', () => {
     expect(view.summary.progress).toBe(60);
   });
 
-  it('工期都是 0 時取平均；無條件捨去', () => {
-    expect(rollupPercent(0, 0, 3, 250)).toBe(83);
-    expect(rollupPercent(10, 999, 2, 0)).toBe(99);
-    expect(rollupPercent(0, 0, 0, 0)).toBe(0);
+  it('同 MS Project：四捨五入、未全部完成最多 99；工期都是 0 時取平均', () => {
+    expect(rollupPercent(0, 0, 3, 250, false)).toBe(83);
+    expect(rollupPercent(100, 7060, 2, 0, false)).toBe(71); // 70.6 → 71
+    expect(rollupPercent(10, 999, 2, 0, false)).toBe(99); // 99.9 但未全部完成 → 99
+    expect(rollupPercent(10, 1000, 2, 0, true)).toBe(100);
+    expect(rollupPercent(0, 0, 0, 0, false)).toBe(0);
   });
 
   it('示範資料：每個階段的完成% 都在 0–100', () => {
