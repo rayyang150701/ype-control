@@ -101,13 +101,48 @@ function engineInput(doc: PlanDoc, calendar: CalendarInput, actuals?: Map<string
       owner: t.owner || null,
     };
   });
+  const links = doc.links.map((l) => ({ pred: l.pred, succ: l.succ, type: l.type, lag: l.lag }));
+  // 保留原時段的摘要：加一個不顯示的框架子任務（原本的工期與限制），
+  // 沒有自己前置的直屬子任務以 SS 接在框架之後（不早於框架開始）
+  const hasPred = new Set(doc.links.map((l) => l.succ));
+  const extra: TaskInput[] = [];
+  doc.tasks.forEach((t, i) => {
+    if (!t.keepFrame || !isSummaryAt(doc.tasks, i)) return;
+    const fid = FRAME_ID_BASE + t.uid;
+    const a = actuals?.get(t.key);
+    extra.push({
+      id: fid,
+      name: `${t.name}（原時段）`,
+      outlineLevel: t.level + 1,
+      parentId: t.uid,
+      summary: false,
+      mode: 'auto',
+      duration: t.duration,
+      milestone: t.duration === 0,
+      constraintType: t.constraintType,
+      constraintDate: t.constraintType === 'ASAP' ? null : t.constraintDate,
+      actualStart: a?.actualStart ?? (a?.actualFinish ? a.actualFinish : null),
+      actualFinish: a?.actualFinish ?? null,
+      percentComplete: a ? (a.actualFinish ? 100 : a.percent) : 0,
+      owner: null,
+    });
+    for (let k = i + 1; k < doc.tasks.length && doc.tasks[k].level > t.level; k++) {
+      const c = doc.tasks[k];
+      if (c.level === t.level + 1 && !hasPred.has(c.uid) && c.constraintType === 'ASAP') {
+        links.push({ pred: fid, succ: c.uid, type: 'SS', lag: 0 });
+      }
+    }
+  });
   return {
     projectStart: doc.projectStart,
     calendar,
-    tasks,
-    links: doc.links.map((l) => ({ pred: l.pred, succ: l.succ, type: l.type, lag: l.lag })),
+    tasks: [...tasks, ...extra],
+    links,
   };
 }
+
+/** 框架子任務的 id（不會和計畫任務 uid 撞到；schema 限制 uid ≤ 1e9） */
+const FRAME_ID_BASE = 2_000_000_000;
 
 export function runPlan(doc: PlanDoc, calendar: CalendarInput, actuals?: Map<string, PlanActual>): PlanRun {
   const rowOf = new Map(doc.tasks.map((t, i) => [t.uid, i + 1]));
