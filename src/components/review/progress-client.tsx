@@ -19,6 +19,7 @@ import type {
   TaskProgressInput,
 } from '@/lib/review/types';
 import { ProjectTabs } from './project-tabs';
+import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewViewGate, inputCls, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
 
@@ -42,6 +43,22 @@ export function ProgressClient(props: Props) {
 function ProgressInner({ initial, mode, notice, today }: Props) {
   const { ds, busy, canEdit, run } = useReviewDataset(initial, mode);
   const [filter, setFilter] = useState<Filter>('week');
+  // 右側並排計畫排程（大螢幕）；記住使用者的選擇
+  const [showPlan, setShowPlan] = useState(true);
+  const [activeUid, setActiveUid] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem('ype-progress-show-plan');
+      if (v !== null) setShowPlan(v === '1');
+    } catch {}
+  }, []);
+  const togglePlan = () =>
+    setShowPlan((v) => {
+      try {
+        localStorage.setItem('ype-progress-show-plan', v ? '0' : '1');
+      } catch {}
+      return !v;
+    });
   const view = useMemo(() => computeProjectReview(ds, today), [ds, today]);
   const pid = ds.project.id;
 
@@ -91,7 +108,8 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={showPlan ? 'mx-auto max-w-[1600px] lg:grid lg:grid-cols-[minmax(0,46rem)_minmax(0,1fr)] lg:gap-5' : 'mx-auto max-w-3xl'}>
+      <div className="min-w-0">
       <ModeBanner mode={mode} notice={notice} />
       <BackLink href={withDemo(`/project-review/${pid}`, mode)} label="回檢討頁" />
       <h1 className="mt-2 text-xl font-extrabold text-slate-900">實際進度</h1>
@@ -142,6 +160,13 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
             {label} <span className="opacity-70">{counts[k]}</span>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={togglePlan}
+          className="ml-auto hidden rounded-full border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-600 hover:bg-slate-100 lg:inline-block"
+        >
+          {showPlan ? '隱藏計畫排程' : '顯示計畫排程'}
+        </button>
       </div>
 
       {groups.length === 0 && (
@@ -177,7 +202,7 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
           </h2>
           <div className="space-y-3">
             {g.items.map((r, idx) => (
-              <div key={`wrap:${r.task.id}`}>
+              <div key={`wrap:${r.task.id}`} onMouseEnter={() => setActiveUid(r.task.uid)} onFocusCapture={() => setActiveUid(r.task.uid)}>
               {(() => {
                 const ps = parentSummary(r);
                 const prev = idx > 0 ? parentSummary(g.items[idx - 1]) : undefined;
@@ -214,6 +239,21 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
           看檢討頁 →
         </Link>
       </div>
+      </div>
+      {showPlan && (
+        <aside className="hidden lg:block">
+          <div className="sticky top-2 max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-slate-200 bg-white p-2">
+            <div className="mb-1 flex items-center justify-between px-1">
+              <span className="text-sm font-bold text-slate-800">計畫排程（對照前後工作）</span>
+              <button type="button" className="text-xs text-slate-500 hover:text-slate-800" onClick={togglePlan}>
+                隱藏 ✕
+              </button>
+            </div>
+            <p className="mb-1 px-1 text-[11px] text-slate-500">滑過或點左邊的任務卡，這裡會標示並捲到該任務。</p>
+            <ReviewGantt rows={view.rows} base="baseline" lastReview={ds.reviews[0] ?? null} today={today} highlightUid={activeUid} />
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
