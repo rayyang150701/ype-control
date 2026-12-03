@@ -318,7 +318,15 @@ function TaskProgressCard({
         </dd>
         <dt className="text-slate-500">
           目前排程
-          {row.done && t.actualFinish ? '（實際完成）' : !row.done && t.forecastFinish ? '（依預計完成）' : row.needsUpdate ? '（算到今天）' : ''}
+          {row.done && t.actualFinish
+            ? '（實際完成）'
+            : row.autoShifted
+              ? '（依相依順延）'
+              : !row.done && t.forecastFinish
+                ? '（依預計完成）'
+                : row.needsUpdate
+                  ? '（算到今天）'
+                  : ''}
         </dt>
         <dd className="text-right text-slate-700">
           {`${fmtDate(row.current.start)} – ${fmtDate(row.current.finish)}`}
