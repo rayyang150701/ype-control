@@ -12,7 +12,8 @@
  * - 階段延遲拆成「被前面階段推遲」與「自身延誤」；「尚有 N 天未說明原因」只算自身延誤。
  * - 延遲天數＝目前完成日 − 開案版本完成日（日曆天）；比原定早＝負數（顯示「提前」）。
  * - 開案版本之後才新增的任務：沒有原定日期，不計延誤。
- * - 階段＝第一層任務（outlineLevel 1）。
+ * - 階段＝第一層任務（outlineLevel 1）；若第一層只有一個摘要（整個專案包成一列，例如「○○POC專案」），
+ *   改以第二層為階段，F/A、C/A 才能分階段顯示。
  * - F/A 依所屬階段彙總；同一原因（分類＋說明相同）跨多個任務只列一次，天數取最大值。
  * - 「尚有 N 天未說明」只計入決定階段完成日的任務鏈上的 F/A（2026-12-03 Ray 決定）：
  *   完成日＝階段完成日的底層任務，加上把它們往後推的前置任務（遞迴）；並行、被蓋過的任務 F/A
@@ -172,6 +173,12 @@ export function currentLinks(ds: ProjectScheduleDataset) {
  * 任務依 sort 排序後建立樹狀列（深度優先，與 MS Project 列順序相同）。
  * moved：依相依自動順延後的日期（reschedule.ts），沒有就照原本規則。
  */
+/** 階段所在的層級：第一層只有一個摘要時為 2，否則為 1 */
+export function phaseLevelOf(rows: TaskRow[]): number {
+  const top = rows.filter((r) => r.depth === 1);
+  return top.length === 1 && !top[0].isLeaf ? 2 : 1;
+}
+
 export function buildTaskRows(
   ds: ProjectScheduleDataset,
   today: DateStr,
@@ -190,12 +197,15 @@ export function buildTaskRows(
   for (const bt of ds.baseline?.snapshot.tasks ?? []) baseMap.set(bt.id, { start: bt.start, finish: bt.finish });
 
   const rows: TaskRow[] = [];
+  // 第一層只有一個摘要（整個專案包成一列）→ 以第二層為階段
+  const roots = children.get('__root__') ?? [];
+  const phaseLevel = roots.length === 1 && (children.get(roots[0].uid)?.length ?? 0) > 0 ? 2 : 1;
 
   /** dur/pts：底層任務工期與「工期×完成%」的總和；count/pctSum：工期都是 0 時改用平均 */
   type Agg = { current: DateRange; baseline: DateRange | null; done: boolean; dur: number; pts: number; count: number; pctSum: number };
   const visit = (t: SchedTask, phaseId: string | null): Agg => {
     const kids = children.get(t.uid) ?? [];
-    const myPhase = t.outlineLevel === 1 ? t.id : phaseId;
+    const myPhase = t.outlineLevel === phaseLevel ? t.id : phaseId;
     const row: TaskRow = {
       task: t,
       depth: t.outlineLevel,
@@ -349,10 +359,19 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
   const lastReview = ds.reviews[0] ?? null;
   const prev = lastReview?.snapshot;
 
-  const phases: PhaseView[] = rows
-    .filter((r) => r.depth === 1)
+  const phaseLevel = phaseLevelOf(rows);
+  const phaseRows = rows.filter((r) => r.depth === phaseLevel);
+  // 寫在專案總列（第二層為階段時的第一層）上的 F/A、C/A：歸到決定專案完工日的階段
+  const lastFinish = maxDate(...phaseRows.map((r) => r.current.finish));
+  const drivingPhaseId = phaseRows.find((r) => r.current.finish === lastFinish)?.task.id ?? phaseRows[0]?.task.id;
+  const phaseOfTask = (taskId: string) => {
+    const t = rowById.get(taskId);
+    if (!t) return undefined;
+    return t.phaseId ?? (phaseLevel === 2 ? drivingPhaseId : undefined);
+  };
+  const phases: PhaseView[] = phaseRows
     .map((row) => {
-      const inPhase = (taskId: string) => rowById.get(taskId)?.phaseId === row.task.id;
+      const inPhase = (taskId: string) => phaseOfTask(taskId) === row.task.id;
       const driving = drivingTaskIds(row, rows, currentLinks(ds));
       const counted = (taskId: string) => {
         const t = rowById.get(taskId);
@@ -366,7 +385,7 @@ export function computeProjectReview(ds: ProjectScheduleDataset, today: DateStr)
       // 只計入決定完成日的任務鏈；同一原因跨多個任務取最大值
       const faTotal = groupFa(phaseReasons.filter((r) => counted(r.taskId)), taskName).reduce((s, g) => s + g.days, 0);
       const ca = ds.correctiveActions
-        .filter((c) => c.phaseTaskId === row.task.id)
+        .filter((c) => c.phaseTaskId === row.task.id || (phaseLevel === 2 && row.task.id === drivingPhaseId && phaseOfTask(c.phaseTaskId) === row.task.id && rowById.get(c.phaseTaskId)?.depth === 1))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const late = row.delayDays === null ? null : Math.max(row.delayDays, 0);
       const ext = push?.phase.get(row.task.id);
