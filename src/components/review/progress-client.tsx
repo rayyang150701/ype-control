@@ -77,7 +77,7 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
       <ProjectTabs projectId={pid} active="progress" mode={mode} />
       {ds.tasks.length === 0 && (
         <p className="mt-3 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          這個專案還沒有排程。請到「計畫排程」建立並鎖定為開案版本，或在檢討頁匯入排程 JSON。
+          這個專案還沒有排程。請到「計畫排程」建立並鎖定為開案版本，或在檢討頁匯入排程（MS Project XML 或 JSON）。
         </p>
       )}
       {!canEdit && (

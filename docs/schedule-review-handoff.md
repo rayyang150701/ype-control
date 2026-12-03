@@ -22,6 +22,7 @@
 |---|---|
 | `src/lib/schedule-engine/` | 排程引擎（純函式）：日曆（含補班）、CPM、摘要彙總、版本比較。`README.md` 有規則與一致率；`__fixtures__/` 52 份去識別化 MS Project 標準答案 |
 | `scripts/mpp/` | .mpp → 測試案例轉換（Python＋MPXJ，需 Java；含名稱的輸出只放 repo 外） |
+| `src/lib/review/mspdi.ts` | MS Project XML（另存新檔 → XML）→ 匯入檔，在瀏覽器端轉換，PM 不需安裝任何東西 |
 | `src/lib/review/` | 檢討會邏輯：`calc.ts`（延誤、F/A 歸因 `FA_COVERS`）、`reschedule.ts`（自動順延）、`plan*.ts`（計畫排程）、`templates.ts`（範本 A／B）、`data.ts`（讀資料庫）、`actions.ts`／`plan-actions.ts`（寫入 server action）、`permissions.ts`（`PLAN_EDIT_POLICY`）、`server-auth.ts` |
 | `src/components/review/` | 畫面元件 |
 | `src/lib/supabase/server.ts` | 伺服器端資料庫連線（見「地雷」） |
@@ -67,7 +68,7 @@ node src/lib/review/__fixtures__/check-sample.cjs   # 樣本 A：驗證 304 天�
 
 1. 第一個真實專案的計畫排程已排草稿，待負責人調整、鎖定後實際開一次檢討會（正式資料上的存檔、自動順延、延誤數字尚未驗證）。
 2. 舊專案 .mpp 批次匯入（先產「檔案 ↔ 系統專案」對照表給負責人勾選，再寫入）。
-3. MS Project／ProjectLibre XML 上傳匯入。
+3. ~~MS Project／ProjectLibre XML 上傳匯入~~（已完成：匯入排程可直接選 .xml）。
 4. 計畫排程測試沒問題後開放給負責 PM（`PLAN_EDIT_POLICY`）。
 5. 成員管理：`deleteUser` 照實回報錯誤；待編輯人員（手動打名字自動建立）的批次清理／合併。
 6. 2028 年假日尚未建立（政府公布後到假日管理補上）。

@@ -246,7 +246,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
         <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600 print:hidden">
           <p className="font-semibold">目前還沒有任何專案匯入排程。</p>
           <p className="mt-1">
-            負責人可在專案檢討頁按「匯入排程」上傳 JSON。想先看看畫面效果：
+            負責人可在專案檢討頁按「匯入排程」上傳 MS Project XML 或 JSON。想先看看畫面效果：
             <Link href="/project-review?demo=1" className="ml-1 font-semibold text-blue-700 hover:underline">
               看展示假資料 →
             </Link>
