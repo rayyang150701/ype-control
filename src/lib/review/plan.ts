@@ -503,14 +503,68 @@ function shiftLevels(doc: PlanDoc, i: number, delta: number): PlanDoc {
   return normalizePlan({ ...doc, tasks });
 }
 
+/**
+ * 一般任務因為底下多了子任務而變成摘要時，摘要的工期改由子任務決定，原本的工期、限制、前置任務就不會再計算，
+ * 後面相依它的任務會整串往前移。為避免這種情況，自動把它原本的工作移到第一個子任務「○○（原工項）」：
+ * - 子任務沿用原本的工期、限制、實際進度，以及原本的任務代號（key），開案版本日期、實際進度、F/A 都跟著它；
+ * - 指向它的前置任務改指向子任務；它指向後續任務的相依留在摘要（摘要完成＝子任務最晚完成）；
+ * - 摘要本身換新代號。
+ * 原本沒有工作內容（工期 ≤ 1 天、無限制、無相依、無實際進度，例如剛新增還沒設定的任務）不處理。
+ */
+function keepWorkOfNewSummaries(before: PlanDoc, after: PlanDoc): PlanDoc {
+  const wasLeaf = new Set(before.tasks.filter((_, k) => !isSummaryAt(before.tasks, k)).map((t) => t.uid));
+  let tasks = after.tasks.map((t) => ({ ...t }));
+  let links = after.links.map((l) => ({ ...l }));
+  let nextUid = after.nextUid;
+  const keys = new Set(tasks.map((t) => t.key));
+  const freshKey = (base: string) => {
+    let k = base;
+    let n = 2;
+    while (keys.has(k)) k = `${base}-${n++}`;
+    keys.add(k);
+    return k;
+  };
+  for (let i = 0; i < tasks.length; i++) {
+    const t = tasks[i];
+    if (!wasLeaf.has(t.uid) || !isSummaryAt(tasks, i)) continue;
+    // 剛新增、還沒設定的任務（預設工期 1 天、無限制、無相依）視為沒有工作內容
+    const hasWork =
+      t.duration > 1 ||
+      t.constraintType !== 'ASAP' ||
+      !!t.actual ||
+      links.some((l) => l.succ === t.uid || l.pred === t.uid);
+    if (!hasWork) continue;
+    const childUid = nextUid++;
+    const child: PlanTask = {
+      ...t,
+      uid: childUid,
+      key: t.key,
+      name: `${t.name}（原工項）`,
+      level: t.level + 1,
+    };
+    const parent: PlanTask = {
+      ...t,
+      key: freshKey(`p${childUid}s`),
+      duration: 0,
+      constraintType: 'ASAP',
+      constraintDate: null,
+    };
+    delete parent.actual;
+    tasks = [...tasks.slice(0, i), parent, child, ...tasks.slice(i + 1)];
+    links = links.map((l) => (l.succ === t.uid ? { ...l, succ: childUid } : l));
+    i++; // 跳過剛插入的子任務
+  }
+  return normalizePlan({ ...after, tasks, links, nextUid });
+}
+
 /** 降級（往右縮排）：連同子任務 */
 export function indentTask(doc: PlanDoc, i: number): PlanDoc {
-  return canIndent(doc.tasks, i) ? shiftLevels(doc, i, 1) : doc;
+  return canIndent(doc.tasks, i) ? keepWorkOfNewSummaries(doc, shiftLevels(doc, i, 1)) : doc;
 }
 
 /** 升級（往左）：連同子任務；原本排在它後面的同層任務會變成它的子任務（同 MS Project） */
 export function outdentTask(doc: PlanDoc, i: number): PlanDoc {
-  return canOutdent(doc.tasks, i) ? shiftLevels(doc, i, -1) : doc;
+  return canOutdent(doc.tasks, i) ? keepWorkOfNewSummaries(doc, shiftLevels(doc, i, -1)) : doc;
 }
 
 function prevSiblingStart(tasks: PlanTask[], i: number): number {
