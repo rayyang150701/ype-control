@@ -19,7 +19,7 @@ import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demo
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
 import { PhaseCard } from './phase-card';
 import { ProjectTabs } from './project-tabs';
-import { ImportScheduleDialog, SaveReviewDialog } from './review-dialogs';
+import { SaveReviewDialog } from './review-dialogs';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
@@ -52,7 +52,6 @@ export function ProjectReviewClient(props: Props) {
 function ProjectReviewInner({ initial, mode, notice, today }: Props) {
   const { ds, busy, canEdit, run } = useReviewDataset(initial, mode);
   const [base, setBase] = useState<CompareBase>('baseline');
-  const [importOpen, setImportOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
   const view = useMemo(() => computeProjectReview(ds, today), [ds, today]);
   const { summary, phases, rows, lastReview } = view;
@@ -104,12 +103,6 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             </Link>
           </Button>
           {canEdit && (
-            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-              <Upload className="mr-1 h-4 w-4" />
-              匯入排程
-            </Button>
-          )}
-          {canEdit && (
             <Button size="sm" onClick={() => setSaveOpen(true)} disabled={!summary.hasSchedule}>
               <Save className="mr-1 h-4 w-4" />
               存成本次檢討
@@ -131,7 +124,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             <Link href={withDemo(`/project-review/${pid}/plan`, mode)} className="mx-1 font-semibold text-blue-700 hover:underline">
               計畫排程
             </Link>
-            建立並鎖定為開案版本{canEdit ? '，或按「匯入排程」上傳開案版本（MS Project XML 或 JSON）' : ''}。
+            建立（可直接匯入 MS Project XML）並鎖定為開案版本。
           </p>
         </div>
       ) : (
@@ -211,13 +204,6 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         </>
       )}
 
-      <ImportScheduleDialog
-        open={importOpen}
-        onOpenChange={setImportOpen}
-        hasBaseline={!!ds.baseline}
-        busy={busy}
-        onImport={(kind, text) => run(() => importScheduleAction(pid, kind, text), (cur) => demoImport(cur, kind, text))}
-      />
       <SaveReviewDialog
         open={saveOpen}
         onOpenChange={setSaveOpen}

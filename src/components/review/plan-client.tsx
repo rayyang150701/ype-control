@@ -50,7 +50,7 @@ import {
   type PlanCopySource,
   type PlanDoc,
 } from '@/lib/review/plan';
-import { lockPlanBaselineAction, publishPlanVersionAction, savePlanDraftAction } from '@/lib/review/plan-actions';
+import { lockPlanBaselineAction, publishPlanVersionAction, resetProjectScheduleAction, savePlanDraftAction } from '@/lib/review/plan-actions';
 import { actualsFromTasks, calendarFromHolidays, runPlan, type CalendarHoliday, type PlanRowResult } from '@/lib/review/plan-engine';
 import { CUSTOM_DEV_TEMPLATE_ID, DEFAULT_PLAN_TEMPLATE_ID, findPlanTemplate } from '@/lib/review/templates';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode, ScheduleImportFile } from '@/lib/review/types';
@@ -59,6 +59,8 @@ import { HolidayButton } from './holiday-button';
 import { ProjectTabs } from './project-tabs';
 import { BackLink, ModeBanner, ReviewPrintStyles, ReviewViewGate, inputCls, withDemo } from './shared';
 import { useReviewDataset } from './use-review-dataset';
+import { isMspdiXml, mspdiToImportFile } from '@/lib/review/mspdi';
+import { parseScheduleImport } from '@/lib/review/validate';
 
 interface Props {
   initial: ProjectScheduleDataset;
@@ -190,7 +192,7 @@ function earliestStart(ds: ProjectScheduleDataset): DateStr | null {
   return ds.tasks.map((t) => t.start).filter((d): d is string => !!d).sort()[0] ?? null;
 }
 
-type CreateKind = 'template' | 'copy' | 'blank' | 'current';
+type CreateKind = 'template' | 'copy' | 'blank' | 'current' | 'xml';
 
 function CreatePanel({
   ds,
@@ -217,6 +219,43 @@ function CreatePanel({
   const tpl = findPlanTemplate(customDev ? CUSTOM_DEV_TEMPLATE_ID : DEFAULT_PLAN_TEMPLATE_ID);
   const [srcId, setSrcId] = useState(copySources[0]?.projectId ?? '');
   const [error, setError] = useState<string | null>(null);
+  // 匯入 MS Project XML（或系統格式 JSON）
+  const [importFile, setImportFile] = useState<ScheduleImportFile | null>(null);
+  const [importName, setImportName] = useState('');
+  const [importMsgs, setImportMsgs] = useState<{ errors: string[]; warnings: string[] }>({ errors: [], warnings: [] });
+
+  const onPickImport = async (f: File) => {
+    setImportName(f.name);
+    setImportFile(null);
+    const raw = await f.text();
+    let errors: string[] = [];
+    let warnings: string[] = [];
+    let file: ScheduleImportFile | null = null;
+    if (/\.xml$/i.test(f.name) || isMspdiXml(raw)) {
+      const r = mspdiToImportFile(raw);
+      warnings = r.warnings;
+      if (r.ok && r.file) file = r.file;
+      else errors = r.errors;
+    } else {
+      const c = parseScheduleImport(raw);
+      if (c.ok) file = c.value;
+      else errors = c.errors;
+    }
+    if (file) {
+      const c = parseScheduleImport(JSON.stringify(file));
+      if (c.ok) file = c.value;
+      else {
+        errors = c.errors;
+        file = null;
+      }
+    }
+    setImportMsgs({ errors, warnings });
+    setImportFile(file);
+    if (file) {
+      const first = file.tasks.map((t) => t.start).filter((d): d is string => !!d && isDateStr(d)).sort()[0];
+      if (first) setStart(first);
+    }
+  };
 
   useEffect(() => {
     if (kind === 'current') setStart(earliestStart(ds) ?? defaultStart ?? today);
@@ -245,6 +284,9 @@ function CreatePanel({
         doc = copyPlan(src.plan, start, `複製：${src.label}`);
       } else if (kind === 'current') {
         doc = planFromImportFile(currentScheduleFile(ds), start, '目前排程');
+      } else if (kind === 'xml') {
+        if (!importFile) return setError('請先選擇 MS Project XML 檔');
+        doc = planFromImportFile(importFile, start, `匯入：${importName}`, { withActuals: true });
       } else {
         doc = blankPlan(start);
       }
@@ -300,6 +342,47 @@ function CreatePanel({
           !copySources.length,
         )}
         {opt('blank', '空白開始', '只有一列「專案開案」，自己一列一列加。')}
+        {opt(
+          'xml',
+          '匯入 MS Project XML',
+          '在 MS Project（或 ProjectLibre）選「另存新檔 → XML 格式」，匯入任務、工期與相依；已記錄的實際日期會在鎖定時帶入實際進度。',
+          <div className="space-y-1.5">
+            <input
+              type="file"
+              accept=".xml,.json,application/xml,text/xml,application/json"
+              className={inputCls + ' py-1'}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void onPickImport(f);
+              }}
+              aria-label="選擇 MS Project XML 檔"
+            />
+            {importMsgs.errors.length > 0 && (
+              <ul className="list-disc rounded bg-red-50 py-1.5 pl-5 pr-2 text-xs text-red-700">
+                {importMsgs.errors.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+            {importMsgs.warnings.length > 0 && (
+              <ul className="list-disc rounded bg-amber-50 py-1.5 pl-5 pr-2 text-xs text-amber-800">
+                {importMsgs.warnings.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+            {importFile && (
+              <p className="rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-800">
+                {importName}：{importFile.tasks.length} 個任務、{importFile.links.length} 條相依
+                {(() => {
+                  const n = importFile.tasks.filter((t) => !t.isSummary && (t.actualStart || t.actualFinish || t.percent > 0)).length;
+                  return n > 0 ? `，${n} 個任務已有實際進度（鎖定時帶入）` : '';
+                })()}
+                。專案開始日已帶入檔案的最早日期，可再調整。
+              </p>
+            )}
+          </div>,
+        )}
       </div>
       {kind === 'template' && tpl && (
         <div className="mt-3 space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm">
@@ -437,6 +520,18 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
           mode={mode}
           onChanged={(list) => setCalHolidays(list.map((h) => ({ date: h.date, name: h.name, category: h.category })))}
         />
+        {mode === 'live' && role === 'admin' && (ds.tasks.length > 0 || !!ds.baseline || !!ds.plan?.draft) && (
+          <ResetScheduleButton
+            busy={busy}
+            projectLabel={`${ds.project.caseNumber ? ds.project.caseNumber + ' ' : ''}${ds.project.name}`}
+            onConfirm={(text) =>
+              run(
+                () => resetProjectScheduleAction(pid, text),
+                () => ({ success: false, message: '展示模式不支援清除' }),
+              )
+            }
+          />
+        )}
       </div>
     </>
   );
@@ -905,5 +1000,64 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** 管理者用：清除這個專案的排程資料，之後可用新流程重建 */
+function ResetScheduleButton({
+  busy,
+  projectLabel,
+  onConfirm,
+}: {
+  busy: boolean;
+  projectLabel: string;
+  onConfirm: (confirmText: string) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  return (
+    <>
+      <Button variant="outline" size="sm" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => setOpen(true)}>
+        清除排程資料
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={(v) => {
+          setOpen(v);
+          if (!v) setText('');
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>清除這個專案的排程資料？</DialogTitle>
+            <DialogDescription>
+              {projectLabel}：會永久刪除計畫排程、開案版本、任務與相依、實際進度、F/A、C/A 與歷次檢討紀錄，
+              <b className="text-red-700">無法復原</b>。專案本身與專案待辦不受影響。清除後可在「計畫排程」重新匯入 MS Project XML 建立。
+            </DialogDescription>
+          </DialogHeader>
+          <label className="block text-sm">
+            請輸入「刪除」確認
+            <input className={inputCls + ' mt-1'} value={text} onChange={(e) => setText(e.target.value)} aria-label="輸入刪除確認" />
+          </label>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              取消
+            </Button>
+            <Button
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={busy || text.trim() !== '刪除'}
+              onClick={async () => {
+                if (await onConfirm(text.trim())) {
+                  setOpen(false);
+                  setText('');
+                }
+              }}
+            >
+              永久清除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

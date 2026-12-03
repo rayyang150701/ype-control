@@ -185,6 +185,7 @@ export function planToImportFile(
   run: Extract<PlanRun, { ok: true }>,
   kind: ScheduleImportKind,
   projectName?: string,
+  opts: { includeActuals?: boolean } = {},
 ): ScheduleImportFile {
   const keyOf = new Map(doc.tasks.map((t) => [t.uid, t.key]));
   return {
@@ -205,9 +206,9 @@ export function planToImportFile(
         durationDays: r.duration,
         start: r.start,
         finish: r.finish,
-        actualStart: null,
-        actualFinish: null,
-        percent: 0,
+        actualStart: opts.includeActuals && !r.summary ? t.actual?.start ?? null : null,
+        actualFinish: opts.includeActuals && !r.summary ? t.actual?.finish ?? null : null,
+        percent: opts.includeActuals && !r.summary ? t.actual?.percent ?? 0 : 0,
         owner: t.owner.trim() || null,
       };
     }),

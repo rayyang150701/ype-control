@@ -35,6 +35,18 @@ export interface PlanTask {
   constraintDate: DateStr | null;
   owner: string;
   note: string;
+  /**
+   * 匯入檔（MS Project XML）裡已記錄的實際進度。只在「鎖定為開案版本」時寫入實際進度一次，
+   * 鎖定後就從計畫中移除（之後以「實際進度」頁的資料為準）。
+   */
+  actual?: PlanTaskActual;
+}
+
+export interface PlanTaskActual {
+  start: DateStr | null;
+  finish: DateStr | null;
+  /** 0–100 */
+  percent: number;
 }
 
 export interface PlanLink {
@@ -316,7 +328,12 @@ export function copyPlan(src: PlanDoc, projectStart: DateStr, label: string): Pl
  * - 沒有前置任務、但原本不是在專案開始就開工的任務：加「不早於…開始」限制，
  *   日期＝新開始日＋原本相對專案開始的日曆天，保持原本的形狀。
  */
-export function planFromImportFile(file: ScheduleImportFile, projectStart: DateStr, label: string): PlanDoc {
+export function planFromImportFile(
+  file: ScheduleImportFile,
+  projectStart: DateStr,
+  label: string,
+  opts: { withActuals?: boolean } = {},
+): PlanDoc {
   const kept = file.tasks.filter((t) => t.outlineLevel >= 1);
   const numeric = kept.every((t) => /^\d{1,9}$/.test(t.id));
   const uidOf = new Map<string, number>();
@@ -340,7 +357,7 @@ export function planFromImportFile(file: ScheduleImportFile, projectStart: DateS
       constraintType = 'SNET';
       constraintDate = addDays(projectStart, diffDays(origStart, t.start));
     }
-    return newTask(uid, {
+    const task = newTask(uid, {
       key: t.id,
       name: t.name,
       level: t.outlineLevel,
@@ -349,6 +366,15 @@ export function planFromImportFile(file: ScheduleImportFile, projectStart: DateS
       constraintDate,
       owner: t.owner ?? '',
     });
+    // 摘要任務的實際進度由子任務彙整，只帶入一般任務
+    if (opts.withActuals && !summary && (t.actualStart || t.actualFinish || (t.percent ?? 0) > 0)) {
+      task.actual = {
+        start: t.actualStart ?? null,
+        finish: t.actualFinish ?? null,
+        percent: t.actualFinish ? 100 : Math.max(0, Math.min(100, Math.round(t.percent ?? 0))),
+      };
+    }
+    return task;
   });
   const maxUid = tasks.reduce((m, t) => Math.max(m, t.uid), 0);
   return normalizePlan({
@@ -608,4 +634,22 @@ export function samePlan(a: PlanDoc | null | undefined, b: PlanDoc | null | unde
   if (!a || !b) return a === b;
   const strip = (d: PlanDoc) => JSON.stringify({ s: d.projectStart, t: d.tasks, l: d.links });
   return strip(a) === strip(b);
+}
+
+/** 移除計畫中匯入時帶入的實際進度（鎖定後保存的計畫不再帶著它） */
+export function stripPlanActuals(doc: PlanDoc): PlanDoc {
+  if (!doc.tasks.some((t) => t.actual)) return doc;
+  return {
+    ...doc,
+    tasks: doc.tasks.map((t) => {
+      if (!t.actual) return t;
+      const { actual: _drop, ...rest } = t;
+      return rest;
+    }),
+  };
+}
+
+/** 計畫中有幾個任務帶著匯入的實際進度 */
+export function countPlanActuals(doc: PlanDoc): number {
+  return doc.tasks.filter((t) => t.actual).length;
 }

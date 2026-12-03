@@ -17,6 +17,7 @@ import { randomUUID } from 'crypto';
 import { getHolidays } from '@/lib/actions';
 import { createClient } from '@/lib/supabase/server';
 import { todayInTaipei } from './dates';
+import { stripPlanActuals } from './plan';
 import { actualsFromTasks, calendarFromHolidays, planToImportFile, runPlan } from './plan-engine';
 import type { PlanDoc } from './plan';
 import { applyFileToTasks, audit, authorizeEdit, fail, loadAllTaskRows, reload, replaceLinks, rowToSchedTask } from './server-auth';
@@ -92,7 +93,9 @@ export async function lockPlanBaselineAction(projectId: string, rawPlan: unknown
     }
     const p = await prepare(projectId, rawPlan);
     if (!p.ok) return { success: false, message: p.message };
-    const file = planToImportFile(p.doc, p.run, 'baseline', auth.projectName);
+    // 鎖定時把匯入檔（MS Project XML）帶來的實際進度寫入一次；之後以「實際進度」頁為準
+    const file = planToImportFile(p.doc, p.run, 'baseline', auth.projectName, { includeActuals: true });
+    const savedDoc = stripPlanActuals(p.doc);
     const supabase = createClient();
     // 先寫開案版本：資料庫的唯一索引保證同時按兩次只會成功一次
     const { error } = await supabase.from('sched_versions').insert({
@@ -100,13 +103,13 @@ export async function lockPlanBaselineAction(projectId: string, rawPlan: unknown
       name: '開案版本',
       is_baseline: true,
       reason: '計畫排程鎖定為開案版本',
-      snapshot: { ...file, plan: p.doc },
+      snapshot: { ...file, plan: savedDoc },
       created_by: auth.operator.name,
     });
     if (error) throw error;
     const merged = await applyFileToTasks(projectId, file, p.rows, () => randomUUID());
     await replaceLinks(projectId, file, false);
-    await upsertPlan(projectId, auth.operator.name, p.doc, true);
+    await upsertPlan(projectId, auth.operator.name, savedDoc, true);
     await audit(
       auth.operator,
       projectId,
@@ -138,17 +141,54 @@ export async function publishPlanVersionAction(projectId: string, rawPlan: unkno
       name: `計畫排程 ${today}`,
       is_baseline: false,
       reason: reason.value,
-      snapshot: { ...file, plan: p.doc },
+      snapshot: { ...file, plan: stripPlanActuals(p.doc) },
       created_by: auth.operator.name,
     });
     if (error) throw error;
     const merged = await applyFileToTasks(projectId, file, p.rows, () => randomUUID());
     await replaceLinks(projectId, file, false);
-    await upsertPlan(projectId, auth.operator.name, p.doc, true);
+    await upsertPlan(projectId, auth.operator.name, stripPlanActuals(p.doc), true);
     const msg = `另存新版本：新增 ${merged.added}、更新 ${merged.updated}${merged.archived ? `、封存 ${merged.archived}` : ''} 個任務`;
     await audit(auth.operator, projectId, auth.projectName, '計畫排程另存新版本', `${msg}；原因：${reason.value}`);
     return reload(projectId, `${msg}（預計完工 ${p.run.projectFinish}）`);
   } catch (e) {
     return fail(e, '另存新版本失敗');
+  }
+}
+
+/**
+ * 清除這個專案的排程資料（計畫排程、開案版本、任務、相依、F/A、C/A、檢討紀錄）。
+ * 只限管理者；需輸入「刪除」確認。專案主檔與專案待辦不受影響。
+ * 需先在 Supabase 執行 supabase/migrations/add_sched_reset.sql（開案版本有資料庫層的防刪保護）。
+ */
+export async function resetProjectScheduleAction(projectId: string, rawConfirm: unknown): Promise<ReviewActionResult> {
+  const auth = await authorizeEdit(projectId, 'plan');
+  if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
+  if (auth.operator.role !== 'admin') return { success: false, message: '只有管理者可以清除排程資料' };
+  if (String(rawConfirm ?? '').trim() !== '刪除') return { success: false, message: '請輸入「刪除」確認' };
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc('sched_reset_project', { p_project_id: projectId });
+    if (error) {
+      const msg = String(error.message || '');
+      if (error.code === 'PGRST202' || error.code === '42883' || /sched_reset_project/.test(msg)) {
+        return {
+          success: false,
+          message: '資料庫還沒有清除功能：請先在 Supabase 執行 supabase/migrations/add_sched_reset.sql',
+        };
+      }
+      throw error;
+    }
+    const n = (data ?? {}) as { tasks?: number; versions?: number; reviews?: number };
+    await audit(
+      auth.operator,
+      projectId,
+      auth.projectName,
+      '清除排程資料',
+      `清除專案排程資料（任務 ${n.tasks ?? 0}、版本 ${n.versions ?? 0}、檢討紀錄 ${n.reviews ?? 0}）`,
+    );
+    return reload(projectId, '已清除這個專案的排程資料，可以重新建立計畫排程');
+  } catch (e) {
+    return fail(e, '清除排程資料失敗');
   }
 }

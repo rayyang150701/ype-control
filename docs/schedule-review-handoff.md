@@ -29,6 +29,15 @@
 | `src/lib/session.ts` | 登入後簽發的 httpOnly 簽章 cookie；伺服器端以它判斷身分 |
 | `src/lib/module-access.ts` | 角色與模組權限（`HOLIDAY_EDIT_ROLES` 等） |
 | `supabase/migrations/create_sched_review_tables.sql`、`create_sched_plan_tables.sql` | 7 張 `sched_*` 表（正式資料庫都已建立） |
+| `supabase/migrations/add_sched_reset.sql` | 清除單一專案排程的函式 `sched_reset_project`（**需專案負責人執行**） |
+
+## 使用流程（2026-12-03 定案）
+
+1. **計畫排程**：建立排程。可「匯入 MS Project XML」（MS Project／ProjectLibre 另存新檔 → XML）、套範本、複製或空白開始；調整後「鎖定為開案版本」。XML 裡已記錄的實際日期／完成%只在鎖定時寫入實際進度一次。
+2. **實際進度**：填已完成任務的實際日期、完成%、預計完成日。
+3. **檢討頁**：看延誤、填 F/A、C/A，存成本次檢討。
+
+匯入入口只有計畫排程（檢討頁的「匯入排程」已移除）。要重來時，管理者可在計畫排程頁按「清除排程資料」（需先執行 `supabase/migrations/add_sched_reset.sql`）。
 
 ## 已定案的規則（改之前先問專案負責人）
 
