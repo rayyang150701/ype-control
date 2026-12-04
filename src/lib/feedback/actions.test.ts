@@ -134,14 +134,13 @@ describe('問題回饋：server action 權限', () => {
     expect(state.audits).toHaveLength(1);
   });
 
-  it('monitor 不能回覆、改狀態，也不能匯出', async () => {
+  it('monitor 不能回覆、改狀態', async () => {
     const q = await ask('client-a@example.com');
     state.email = 'client-a@example.com';
     const res = await replyFeedbackAction(q.id, { reply: '自己回覆', status: 'answered' });
     expect(res.success).toBe(false);
     expect(state.rows[0].reply).toBeNull();
     expect(state.rows[0].status).toBe('pending');
-    expect((await exportFeedbackAction('ma-2027')).success).toBe(false);
   });
 
   it('monitor 不能修改或刪除別人的問題', async () => {
@@ -190,7 +189,53 @@ describe('問題回饋：server action 權限', () => {
     expect(state.rows[0].status).toBe('slide_revision');
     const exp = await exportFeedbackAction('ma-2027');
     expect(exp.success).toBe(true);
-    if (exp.success) expect(exp.data[0].createdByName).toBe('客戶 A');
+    if (exp.success) {
+      expect(exp.data.headers).toEqual(['編號', '提問時間', '提問人', '分類', '頁碼', '急迫性', '問題內容', '狀態', '億威回覆', '回覆人', '回覆時間', 'id']);
+      expect(exp.data.rows[0][2]).toBe('客戶 A');
+      expect(exp.data.rows[0][11]).toBe(q.id);
+    }
+  });
+
+  it('燁輝 TPM 匯出：只含已發布的回覆，草稿回覆、回覆人、id 都不會出現', async () => {
+    const q1 = await ask('client-a@example.com', { ...Q, content: '題目一' });
+    const q2 = await ask('client-b@example.com', { ...Q, content: '題目二' });
+    const q3 = await ask('client-b@example.com', { ...Q, content: '題目三' });
+    await ask('client-a@example.com', { ...Q, content: '題目四' }); // 待回覆
+    state.email = 'admin@example.com';
+    await replyFeedbackAction(q1.id, { reply: '秘密草稿內容', status: 'reply_draft' });
+    await replyFeedbackAction(q2.id, { reply: '處理中的內部回覆', status: 'in_progress' });
+    await replyFeedbackAction(q3.id, { reply: '已發布的回覆', status: 'answered' });
+
+    for (const email of ['client-a@example.com', 'client-b@example.com']) {
+      state.email = email;
+      const exp = await exportFeedbackAction('ma-2027');
+      expect(exp.success).toBe(true);
+      if (!exp.success) return;
+      const { headers, rows } = exp.data;
+      expect(headers).toEqual(['編號', '提問時間', '提問人', '分類', '頁碼', '急迫性', '問題內容', '狀態', '億威回覆', '回覆時間']);
+      expect(headers).not.toContain('回覆人');
+      expect(headers).not.toContain('id');
+      const json = JSON.stringify(exp.data);
+      expect(json).not.toContain('秘密草稿內容');
+      expect(json).not.toContain('處理中的內部回覆');
+      expect(json).not.toContain('管理者'); // 回覆人
+      expect(json).not.toContain('u-admin');
+      expect(json).not.toContain(q1.id);
+      // 四題都列出、狀態照實顯示；未發布的回覆與回覆時間留空
+      expect(rows.map((r) => [r[6], r[7], r[8]])).toEqual([
+        ['題目一', '回覆草稿', ''],
+        ['題目二', '處理中', ''],
+        ['題目三', '已回覆', '已發布的回覆'],
+        ['題目四', '待回覆', ''],
+      ]);
+      expect(rows[0][9]).toBe('');
+      expect(rows[2][9]).not.toBe('');
+    }
+  });
+
+  it('億威各部門（execution）不能匯出', async () => {
+    state.email = 'exec@example.com';
+    expect((await exportFeedbackAction('ma-2027')).success).toBe(false);
   });
 
   it('只有燁輝 TPM（monitor）能提問：admin、億威 PM、億威各部門新增問題都被拒', async () => {

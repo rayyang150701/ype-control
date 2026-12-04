@@ -21,7 +21,8 @@ export interface QuestionOwnership {
 export const canViewFeedback = (role: FeedbackRole) => role !== 'guest';
 export const canAskFeedback = (role: FeedbackRole) => role === 'monitor';
 export const canReplyFeedback = (role: FeedbackRole) => role === 'admin' || role === 'management';
-export const canExportFeedback = canReplyFeedback;
+/** 匯出：admin／億威 PM（內部版）與燁輝 TPM（只含已發布回覆的版本，見 export-table.ts） */
+export const canExportFeedback = (role: FeedbackRole) => canReplyFeedback(role) || role === 'monitor';
 
 export const isUnanswered = (q: QuestionOwnership) => q.status === 'pending' && !(q.reply || '').trim();
 

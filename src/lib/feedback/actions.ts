@@ -44,6 +44,7 @@ import {
   type FeedbackRole,
 } from './permissions';
 import { planReplyImport, sanitizeImportRows, type ReplyImportPlan } from './import';
+import { buildFeedbackExportTable, type FeedbackExportTable } from './export-table';
 import * as store from './store';
 import type { FeedbackRow, FeedbackUserRow } from './store';
 
@@ -186,7 +187,7 @@ export async function listFeedbackAction(topic?: string): Promise<FeedbackResult
       success: true,
       data: {
         questions,
-        viewer: { uid: actor.uid, name: actor.name, canAsk: canAskFeedback(actor.role), canReply: canReplyFeedback(actor.role), canDeleteAny: actor.role === 'admin' },
+        viewer: { uid: actor.uid, name: actor.name, canAsk: canAskFeedback(actor.role), canReply: canReplyFeedback(actor.role), canExport: canExportFeedback(actor.role), canDeleteAny: actor.role === 'admin' },
       },
     };
   } catch (e) {
@@ -194,15 +195,21 @@ export async function listFeedbackAction(topic?: string): Promise<FeedbackResult
   }
 }
 
-/** 匯出 Excel 用的資料：只有 admin 與億威 PM 可取得 */
-export async function exportFeedbackAction(topic?: string): Promise<FeedbackResult<FeedbackQuestion[]>> {
+/**
+ * 匯出 Excel 的欄位與內容，依角色在伺服器端產生（瀏覽器只負責存檔）：
+ * - admin／億威 PM：內部版（含回覆草稿、回覆人、id）
+ * - 燁輝 TPM（monitor）：只含已發布的回覆，不含回覆人、id；草稿在 hydrate 就已清空
+ */
+export async function exportFeedbackAction(topic?: string): Promise<FeedbackResult<FeedbackExportTable>> {
   const auth = await resolveActor();
   if (!auth.ok) return needLoginOr(auth);
-  if (!canExportFeedback(auth.actor.role)) return deny('只有管理者與億威 PM 可以匯出');
+  if (!canExportFeedback(auth.actor.role)) return deny('此帳號無法匯出');
   const t = cleanTopic(topic);
   if (!t) return deny('找不到這個主題');
   try {
-    return { success: true, data: await hydrate(await store.listQuestions(t), true) };
+    const internal = canReplyFeedback(auth.actor.role);
+    const questions = await hydrate(await store.listQuestions(t), internal);
+    return { success: true, data: buildFeedbackExportTable(questions, internal ? 'internal' : 'asker') };
   } catch (e) {
     return fail(e, '匯出失敗');
   }

@@ -84,6 +84,7 @@ export interface FeedbackViewer {
   name: string;
   canAsk: boolean;
   canReply: boolean;
+  canExport: boolean;
   canDeleteAny: boolean;
 }
 
