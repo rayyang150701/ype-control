@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FileDown, FolderPlus } from 'lucide-react';
+import { FileDown, FolderPlus, Search, X } from 'lucide-react';
 import { useAdmin } from '@/components/admin-context';
 import { NewPocProjectDialog } from '@/components/internal/new-poc-project-dialog';
 import { Button } from '@/components/ui/button';
@@ -102,8 +102,26 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
         .sort((a, b) => (b.s.delayDays ?? -Infinity) - (a.s.delayDays ?? -Infinity) || a.ds.project.name.localeCompare(b.ds.project.name)),
     [datasets, today],
   );
+  const [q, setQ] = useState('');
+  const [client, setClient] = useState('');
+  const [status, setStatus] = useState<StatusFilter>('');
   const pms = Array.from(new Set(datasets.map((d) => d.project.responsiblePm).filter(Boolean))).sort();
-  const shown = rows.filter((r) => !pm || r.ds.project.responsiblePm === pm);
+  const clients = Array.from(new Set(datasets.map((d) => d.project.clientName).filter(Boolean))).sort();
+  const needle = q.trim().toLowerCase();
+  const shown = rows.filter(({ ds, s }) => {
+    if (pm && ds.project.responsiblePm !== pm) return false;
+    if (client && ds.project.clientName !== client) return false;
+    if (status && statusOf(s) !== status) return false;
+    if (needle) {
+      const hay = [ds.project.name, ds.project.caseNumber, ds.project.clientName, ds.project.responsiblePm, s.mainReason?.description, s.mainReason?.category]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+  const filtered = !!(pm || client || status || needle);
   const withSchedule = shown.filter((r) => r.s.hasSchedule);
   const late = withSchedule.filter((r) => (r.s.delayDays ?? 0) > 0);
 
@@ -118,15 +136,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             {fmtDate(today)} · {withSchedule.length} 個專案有排程，{late.length} 個延誤中 · 依延遲天數排序（日曆天，比開案版本）
           </p>
         </div>
-        <div className="flex items-center gap-2 print:hidden">
-          <select className={`${inputCls} w-40`} value={pm} onChange={(e) => setPm(e.target.value)} aria-label="負責人篩選">
-            <option value="">全部負責人</option>
-            {pms.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
           <Button variant="outline" size="sm" onClick={() => window.print()}>
             <FileDown className="mr-1 h-4 w-4" />
             匯出 PDF
@@ -134,6 +144,59 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
           <HolidayButton mode={mode} onChanged={() => router.refresh()} />
           <NewProjectButton mode={mode} />
         </div>
+      </div>
+
+      {/* 搜尋與篩選 */}
+      <div className="mt-4 flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
+        <div className="relative min-w-0 flex-1 sm:min-w-[16rem]">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="search"
+            className={`${inputCls} pl-8`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="搜尋專案名稱、案號、客戶、負責人、延誤原因…"
+            aria-label="搜尋專案"
+          />
+        </div>
+        <select className={`${inputCls} sm:w-40`} value={client} onChange={(e) => setClient(e.target.value)} aria-label="客戶篩選">
+          <option value="">全部客戶</option>
+          {clients.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <select className={`${inputCls} sm:w-36`} value={pm} onChange={(e) => setPm(e.target.value)} aria-label="負責人篩選">
+          <option value="">全部負責人</option>
+          {pms.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+        <select className={`${inputCls} sm:w-36`} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} aria-label="狀態篩選">
+          {STATUS_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {filtered && (
+          <button
+            type="button"
+            className="inline-flex h-9 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-sm text-slate-600 hover:bg-slate-100"
+            onClick={() => {
+              setQ('');
+              setClient('');
+              setPm('');
+              setStatus('');
+            }}
+          >
+            <X className="h-4 w-4" />
+            清除（{shown.length}/{rows.length}）
+          </button>
+        )}
       </div>
 
       {/* 桌機：表格 */}
@@ -255,6 +318,18 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
       )}
     </div>
   );
+}
+
+type StatusFilter = '' | 'late' | 'ontime' | 'none';
+const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: '', label: '全部狀態' },
+  { value: 'late', label: '延誤中' },
+  { value: 'ontime', label: '準時／超前' },
+  { value: 'none', label: '尚未建立排程' },
+];
+function statusOf(s: ProjectSummary): Exclude<StatusFilter, ''> {
+  if (!s.hasSchedule) return 'none';
+  return (s.delayDays ?? 0) > 0 ? 'late' : 'ontime';
 }
 
 function MainReason({ s }: { s: ProjectSummary }) {
