@@ -27,7 +27,9 @@ import {
   isCategory,
   isPriority,
   isPublishedStatus,
+  isAcceptingQuestions,
   isStatus,
+  QUESTIONS_CLOSED_MESSAGE,
   statusLabel,
   type FeedbackStatus,
   type FeedbackQuestion,
@@ -186,7 +188,7 @@ export async function listFeedbackAction(topic?: string): Promise<FeedbackResult
       success: true,
       data: {
         questions,
-        viewer: { uid: actor.uid, name: actor.name, canAsk: canAskFeedback(actor.role), canReply: canReplyFeedback(actor.role), canDeleteAny: actor.role === 'admin' },
+        viewer: { uid: actor.uid, name: actor.name, canAsk: canAskFeedback(actor.role) && isAcceptingQuestions(t), canReply: canReplyFeedback(actor.role), canDeleteAny: actor.role === 'admin' },
       },
     };
   } catch (e) {
@@ -217,6 +219,7 @@ export async function createFeedbackAction(topic: string, input: QuestionInput):
   if (!canAskFeedback(actor.role)) return deny('只有燁輝 TPM 帳號可以提問');
   const t = cleanTopic(topic);
   if (!t) return deny('找不到這個主題');
+  if (!isAcceptingQuestions(t)) return deny(QUESTIONS_CLOSED_MESSAGE);
   const v = validateQuestion(input);
   if (!v.ok) return deny(v.message);
   try {
@@ -248,6 +251,8 @@ export async function updateOwnFeedbackAction(id: string, input: QuestionInput):
   try {
     const existing = await store.getQuestion(String(id));
     if (!existing) return deny('找不到這個問題');
+    // 提問已截止：提問人一律不能修改（不論題目狀態）
+    if (!isAcceptingQuestions(existing.topic)) return deny(QUESTIONS_CLOSED_MESSAGE);
     const owner = { createdBy: existing.created_by, status: existing.status, reply: existing.reply };
     if (!canEditQuestion(actor.role, actor.uid, owner)) {
       return deny(existing.created_by !== actor.uid ? '只能修改自己提出的問題' : '億威已處理或回覆，無法再修改');
@@ -270,6 +275,8 @@ export async function deleteFeedbackAction(id: string): Promise<FeedbackResult<{
   try {
     const existing = await store.getQuestion(String(id));
     if (!existing) return deny('找不到這個問題');
+    // 提問已截止：提問人一律不能刪除；管理者仍可刪除（清重複或誤填）
+    if (actor.role !== 'admin' && !isAcceptingQuestions(existing.topic)) return deny(QUESTIONS_CLOSED_MESSAGE);
     const owner = { createdBy: existing.created_by, status: existing.status, reply: existing.reply };
     if (!canDeleteQuestion(actor.role, actor.uid, owner)) {
       return deny(existing.created_by !== actor.uid ? '只能刪除自己提出的問題' : '億威已處理或回覆，無法刪除');

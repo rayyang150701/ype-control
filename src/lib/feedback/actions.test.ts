@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { canDeleteQuestion, canEditQuestion, canReplyFeedback } from './permissions';
+import { FEEDBACK_TOPICS } from './constants';
 
 type Row = import('./store').FeedbackRow;
 
@@ -83,11 +84,15 @@ async function ask(email: string, input = Q) {
   return res.data;
 }
 
+// 正式設定（ma-2027 已於 12/4 截止）；其他測試需要開放提問，所以每個測試前先打開，截止的測試再關掉
+const SHIPPED_ACCEPTING = FEEDBACK_TOPICS['ma-2027'].acceptingQuestions;
+
 beforeEach(() => {
   state.email = null;
   state.rows = [];
   state.seq = 0;
   state.audits = [];
+  FEEDBACK_TOPICS['ma-2027'].acceptingQuestions = true;
 });
 
 describe('問題回饋：權限純函式', () => {
@@ -347,5 +352,60 @@ describe('匯入回覆：server action 權限與寫入', () => {
     expect(state.rows[1].replied_at).toBeTruthy();
     expect(state.rows[2]).toMatchObject({ reply: null, status: 'pending' });
     expect(state.audits.filter((a) => a.actionLabel === '問題回饋：匯入回覆')).toHaveLength(2);
+  });
+});
+
+// ── 提問截止（acceptingQuestions: false） ──────────────────────
+
+describe('提問截止：TPM 不能新增、修改、刪除；億威的回覆流程不受影響', () => {
+  it('正式設定：ma-2027 已截止，頁首說明已更新', () => {
+    expect(SHIPPED_ACCEPTING).toBe(false);
+    expect(FEEDBACK_TOPICS['ma-2027'].notice).toBe('提問已於 12/4 截止，億威將於下週統一回覆');
+  });
+
+  it('截止時 monitor 新增問題被拒（提問已截止），資料表不變', async () => {
+    FEEDBACK_TOPICS['ma-2027'].acceptingQuestions = false;
+    state.email = 'client-a@example.com';
+    const res = await createFeedbackAction('ma-2027', Q);
+    expect(res.success).toBe(false);
+    if (!res.success) expect(res.message).toBe('提問已截止');
+    expect(state.rows).toHaveLength(0);
+  });
+
+  it('截止時 monitor 不能修改或刪除自己的問題（即使還是待回覆）；清單的 canAsk 為 false', async () => {
+    const q = await ask('client-a@example.com'); // 截止前提的題目，仍是待回覆
+    FEEDBACK_TOPICS['ma-2027'].acceptingQuestions = false;
+    state.email = 'client-a@example.com';
+    const upd = await updateOwnFeedbackAction(q.id, { ...Q, content: '截止後再改' });
+    expect(upd.success).toBe(false);
+    if (!upd.success) expect(upd.message).toBe('提問已截止');
+    const del = await deleteFeedbackAction(q.id);
+    expect(del.success).toBe(false);
+    if (!del.success) expect(del.message).toBe('提問已截止');
+    expect(state.rows).toHaveLength(1);
+    expect(state.rows[0].content).toBe(Q.content);
+
+    const list = await listFeedbackAction('ma-2027');
+    expect(list.success).toBe(true);
+    if (list.success) {
+      expect(list.data.viewer.canAsk).toBe(false);
+      expect(list.data.questions).toHaveLength(1); // 清單照常顯示
+    }
+  });
+
+  it('截止時 admin／億威 PM 仍可回覆、發布、匯出、匯入；admin 仍可刪除', async () => {
+    const q1 = await ask('client-a@example.com');
+    const q2 = await ask('client-b@example.com', { ...Q, content: '第二題' });
+    FEEDBACK_TOPICS['ma-2027'].acceptingQuestions = false;
+    state.email = 'pm@example.com';
+    expect((await replyFeedbackAction(q1.id, { reply: '草稿', status: 'reply_draft' })).success).toBe(true);
+    expect((await publishReplyDraftsAction('ma-2027')).success).toBe(true);
+    expect(state.rows[0].status).toBe('answered');
+    expect((await exportFeedbackAction('ma-2027')).success).toBe(true);
+    const rows = [blankRow({ id: q2.id, reply: '匯入的回覆' })];
+    expect((await applyReplyImportAction('ma-2027', rows)).success).toBe(true);
+    expect(state.rows[1]).toMatchObject({ reply: '匯入的回覆', status: 'reply_draft' });
+    state.email = 'admin@example.com';
+    expect((await deleteFeedbackAction(q2.id)).success).toBe(true);
   });
 });

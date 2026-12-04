@@ -357,7 +357,8 @@ export function FeedbackClient({ topic }: { topic: string }) {
         <div className="space-y-3">
           {shown.map((q) => {
             const mine = !!viewer && q.createdBy === viewer.uid;
-            const editable = mine && isUnanswered(q);
+            // 提問已截止時伺服器回傳 canAsk＝false → 不顯示修改／刪除（伺服器端也會拒絕）
+            const editable = mine && !!viewer?.canAsk && isUnanswered(q);
             const deletable = editable || !!viewer?.canDeleteAny;
             const isBusy = busy === q.id;
             return (

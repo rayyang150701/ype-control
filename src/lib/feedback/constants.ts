@@ -2,15 +2,32 @@
  * 問題回饋（/feedback）共用常數與型別（畫面與伺服器共用，純資料）。
  */
 
-/** 主題設定：截止說明等文字改這裡即可（不用改畫面） */
-export const FEEDBACK_TOPICS: Record<string, { title: string; notice: string; subtitle?: string }> = {
+export interface FeedbackTopicConfig {
+  title: string;
+  notice: string;
+  subtitle?: string;
+  /**
+   * 是否開放提問。false＝提問已截止：TPM 看不到新增區塊，伺服器端也拒絕新增、修改、刪除問題；
+   * 清單、回覆、草稿、發布、匯出、匯入不受影響。要重新開放改回 true 即可。
+   */
+  acceptingQuestions: boolean;
+}
+
+/** 主題設定：截止說明、是否開放提問都改這裡（不用改畫面） */
+export const FEEDBACK_TOPICS: Record<string, FeedbackTopicConfig> = {
   'ma-2027': {
     title: 'MA 年度整合提案（2027）問題回饋',
-    subtitle: '請針對簡報內容提出問題，提問人會自動帶入您的登入帳號。',
-    notice: '請於 12/4（五）前填寫，億威下週統一回覆',
+    subtitle: '提問已截止，億威回覆後會顯示在各題下方。',
+    notice: '提問已於 12/4 截止，億威將於下週統一回覆',
+    // 2026-12-04 使用者確認：12/4 截止，關閉 TPM 新增問題
+    acceptingQuestions: false,
   },
 };
 export const DEFAULT_FEEDBACK_TOPIC = 'ma-2027';
+
+/** 這個主題目前是否開放提問（不存在的主題一律視為關閉） */
+export const isAcceptingQuestions = (topic: string) => FEEDBACK_TOPICS[topic]?.acceptingQuestions === true;
+export const QUESTIONS_CLOSED_MESSAGE = '提問已截止';
 
 export const FEEDBACK_CATEGORIES = [
   { value: 'pricing', label: '計價與金額' },
