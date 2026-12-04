@@ -53,6 +53,8 @@ export function NewPocProjectDialog({
   const [clientName, setClientName] = useState(() => cleanClientName(defaultClientName) || '億威電子');
   const [name, setName] = useState(defaultName || '');
   const [caseNumber, setCaseNumber] = useState(defaultCategory === '評估案' ? 'POC' : '');
+  /** 伺服器回報的案號撞號訊息（同案號內部專案在清單只會顯示一筆） */
+  const [caseNumberError, setCaseNumberError] = useState('');
   const [expectedCompletionDate, setExpectedCompletionDate] = useState('');
   const [evaluationDate, setEvaluationDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [responsiblePm, setResponsiblePm] = useState('');
@@ -158,6 +160,7 @@ export function NewPocProjectDialog({
     }
 
     setIsSubmitting(true);
+    setCaseNumberError('');
     try {
       const res = await createPocProject({
         name,
@@ -193,6 +196,7 @@ export function NewPocProjectDialog({
         onSuccess(res.data);
       } else {
         toast({ title: '建立失敗', description: res.message, variant: 'destructive' });
+        if ('duplicateCaseNumber' in res && res.duplicateCaseNumber) setCaseNumberError(res.message);
         // 伺服器端沒有有效登入憑證 → 請重新登入
         if ('needLogin' in res && res.needLogin) setIsLoginDialogOpen(true);
       }
@@ -660,8 +664,12 @@ export function NewPocProjectDialog({
                 className="mt-1 text-xs font-mono"
                 placeholder={sourceType === '燁輝請購案' ? "例如：PUR" : (category === '評估案' ? "POC" : "留空自動編號或填入案號")}
                 value={caseNumber}
-                onChange={(e) => setCaseNumber(e.target.value)}
+                onChange={(e) => { setCaseNumber(e.target.value); setCaseNumberError(''); }}
+                aria-invalid={!!caseNumberError}
               />
+              {caseNumberError && (
+                <p className="mt-1 text-[11px] leading-snug text-red-600" role="alert">{caseNumberError}</p>
+              )}
             </div>
 
             <div>

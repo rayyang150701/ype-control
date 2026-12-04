@@ -8,6 +8,7 @@ import { deleteFileFromDrive } from '@/lib/drive-upload';
 import { subDays, startOfWeek, endOfWeek, format, subWeeks } from 'date-fns';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { isTpmPerson, separatePmAndTpm } from '@/lib/tpm-helper';
+import { duplicateCaseNumberMessage, findInternalCaseNumberConflict, isGuardedCaseNumber } from '@/lib/case-number-guard';
 import { clearSessionCookie, getSessionEmail, setSessionCookie } from '@/lib/session';
 import { serverRoleFromDb } from '@/lib/review/permissions';
 import { accessRoleOf, canEditHolidays } from '@/lib/module-access';
@@ -2789,6 +2790,24 @@ async function authorizeProjectCreate(): Promise<
     return { ok: true, operator: { name: user.displayName || email, email, role, department: user.department } };
 }
 
+/**
+ * 內部專案案號撞號檢查（見 case-number-guard.ts）：回傳錯誤訊息，沒撞號回 null。
+ * 外部專案（isInternal === false）的同案號配對不算撞號。
+ */
+async function checkInternalCaseNumberConflict(supabase: any, caseNumber: string, excludeId?: string): Promise<string | null> {
+    if (!isGuardedCaseNumber(caseNumber)) return null;
+    const { data, error } = await supabase.from('projects').select('id, name, case_number, on_hold_notes');
+    if (error) throw error;
+    const candidates = ((data as any[]) || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        case_number: p.case_number,
+        isInternal: parseProjectMeta(p.on_hold_notes).isInternal,
+    }));
+    const conflict = findInternalCaseNumberConflict(caseNumber, candidates, excludeId);
+    return conflict ? duplicateCaseNumberMessage(caseNumber, conflict) : null;
+}
+
 export async function createInternalProject(data: {
     name: string;
     caseNumber?: string;
@@ -2821,6 +2840,9 @@ export async function createInternalProject(data: {
             // 已開案自動移除 POC 前綴 (非請購案)
             caseNum = caseNum.replace(/^POC[\s\-_]*/i, '').trim();
         }
+
+        const dupMessage = await checkInternalCaseNumberConflict(supabase, caseNum);
+        if (dupMessage) return { success: false as const, message: dupMessage, duplicateCaseNumber: true as const };
 
         const isPurCase = (caseNum || '').toUpperCase().startsWith('PUR');
         const sourceType: ProjectSourceType = data.sourceType || (isPurCase ? '燁輝請購案' : (isEval ? '億威內部自建專案' : '燁輝列管專案'));
@@ -2988,6 +3010,12 @@ export async function updateInternalProject(projectId: string, data: {
             if (data.sourceType !== '燁輝請購案' && meta.sourceType !== '燁輝請購案') {
                 updateData.case_number = proj.case_number.replace(/^POC[\s\-_]*/i, '').trim();
             }
+        }
+
+        // 案號有改才檢查撞號（既有資料原本就重複時，不擋其他欄位的修改）
+        if (updateData.case_number !== undefined && updateData.case_number.trim() !== String(proj.case_number ?? '').trim()) {
+            const dupMessage = await checkInternalCaseNumberConflict(supabase, updateData.case_number, projectId);
+            if (dupMessage) return { success: false as const, message: dupMessage, duplicateCaseNumber: true as const };
         }
 
         if (data.clientContact !== undefined) updateData.yieh_phui_project_manager = data.clientContact.trim();
