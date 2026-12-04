@@ -57,6 +57,8 @@ export function EditInternalProjectDialog({
 
   const [name, setName] = useState('');
   const [caseNumber, setCaseNumber] = useState('');
+  /** 伺服器回報的案號撞號訊息（同案號內部專案在清單只會顯示一筆） */
+  const [caseNumberError, setCaseNumberError] = useState('');
   const [category, setCategory] = useState<'評估案' | '已開案'>('評估案');
   const [internalStatus, setInternalStatus] = useState<'in_progress' | 'completed' | 'terminated' | 'on_hold'>('in_progress');
   const [sourceType, setSourceType] = useState<ProjectSourceType>('億威內部自建專案');
@@ -96,6 +98,7 @@ export function EditInternalProjectDialog({
       setCachedProject({ id: project.id, name: project.name });
       setName(project.name || '');
       setCaseNumber(project.caseNumber || '');
+      setCaseNumberError('');
       const cat = project.projectCategory || (project.status === 'poc' ? '評估案' : '已開案');
       setCategory(cat);
       const st = project.internalStatus || (project.status === 'completed' ? 'completed' : (project.status === 'cancelled' || (project.status as any) === 'terminated' ? 'terminated' : (project.status === 'on-hold' || (project.status as any) === 'on_hold' || project.isOnHold ? 'on_hold' : 'in_progress')));
@@ -177,6 +180,7 @@ export function EditInternalProjectDialog({
     }
 
     setIsSubmitting(true);
+    setCaseNumberError('');
     try {
       const res = await updateInternalProject(project.id, {
         name: name.trim(),
@@ -201,6 +205,7 @@ export function EditInternalProjectDialog({
         onSuccess(res.data);
       } else {
         toast({ title: '更新失敗', description: res.message, variant: 'destructive' });
+        if ('duplicateCaseNumber' in res && res.duplicateCaseNumber) setCaseNumberError(res.message);
       }
     } catch (err: any) {
       toast({ title: '更新異常', description: err.message, variant: 'destructive' });
@@ -827,8 +832,12 @@ export function EditInternalProjectDialog({
                   className="mt-1 text-xs font-mono"
                   placeholder={sourceType === '燁輝請購案' ? "例如：PUR" : "例如：POC 或 113-05"}
                   value={caseNumber}
-                  onChange={(e) => setCaseNumber(e.target.value)}
+                  onChange={(e) => { setCaseNumber(e.target.value); setCaseNumberError(''); }}
+                  aria-invalid={!!caseNumberError}
                 />
+                {caseNumberError && (
+                  <p className="mt-1 text-[11px] leading-snug text-red-600" role="alert">{caseNumberError}</p>
+                )}
               </div>
 
               <div>
