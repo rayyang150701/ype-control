@@ -4,6 +4,7 @@
  * 資料表（supabase/migrations/create_sched_review_tables.sql）還沒建立、
  * 或沒有設定 Supabase 連線時，自動改用去識別化樣本（展示模式），絕不寫入資料庫。
  */
+import { getSessionAccess } from '@/lib/module-access-server';
 import { createClient } from '@/lib/supabase/server';
 import { getAllProjectsForInternal, getHolidays, getProjectInfoForReview, getUsers } from '@/lib/actions';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
@@ -198,11 +199,15 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
 
   // C/A 已轉待辦 → 讀待辦狀態
   const actionItemIds = cas.map((c) => c.action_item_id).filter(Boolean);
+  const linkedDates = new Map<string,string | null>();
   const actionStatus = new Map<string, string>();
   if (actionItemIds.length) {
     const supabase = createClient();
-    const { data } = await supabase.from('project_action_items').select('id, status').in('id', actionItemIds);
-    for (const a of data ?? []) actionStatus.set(a.id, a.status);
+    const { data } = await supabase.from('project_action_items').select('id, status, due_date').in('id', actionItemIds);
+    for (const a of data ?? []) {
+      actionStatus.set(a.id, a.status);
+      linkedDates.set(a.id, toDateStr(a.due_date));
+    }
   }
 
   const group = <T,>(rows: any[], map: (r: any) => T) => {
@@ -218,7 +223,7 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   const caBy = group(cas, (r) => {
     const c = mapCa(r);
     const linked = c.actionItemId ? caStatusFromActionItem(actionStatus.get(c.actionItemId)) : null;
-    return linked ? { ...c, status: linked } : c;
+    return linked ? { ...c, status: linked, linkedDue: linkedDates.get(c.actionItemId!) } : c;
   });
   const reviewBy = group(reviews, mapReview);
   const baselineBy = new Map(versions.map((v) => [v.project_id, mapVersion(v)]));
@@ -259,6 +264,8 @@ function demoResult<T>(data: T, notice: string): ReviewLoadResult<T> {
 export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoadResult<ProjectScheduleDataset[]>> {
   if (forceDemo) return demoResult(buildDemoDatasets(), DEMO_NOTICE_FORCED);
   if (!supabaseConfigured()) return demoResult(buildDemoDatasets(), DEMO_NOTICE_NO_DB);
+  const access = await getSessionAccess();
+  if (!access.ok || !access.isAdmin) return {mode:'live', data:[], notice:'請使用管理者帳號登入'};
   try {
     const [all, users] = await Promise.all([getAllProjectsForInternal(), getUsers()]);
     const accounts = users.filter((u) => u.status === 'active');
@@ -290,6 +297,8 @@ export async function loadProjectReview(
     demoResult(buildDemoDatasets().find((d) => d.project.id === projectId) ?? null, notice);
   if (forceDemo || projectId.startsWith('sample-')) return demoPick(DEMO_NOTICE_FORCED);
   if (!supabaseConfigured()) return demoPick(DEMO_NOTICE_NO_DB);
+  const access = await getSessionAccess();
+  if (!access.ok || !access.isAdmin) return {mode:'live', data:null, notice:'請使用管理者帳號登入'};
   try {
     return { mode: 'live', data: await loadDatasetFromDb(projectId) };
   } catch (e) {
@@ -374,6 +383,8 @@ export async function loadPlanPage(projectId: string, forceDemo: boolean): Promi
   };
   if (forceDemo || projectId.startsWith('sample-')) return demo(DEMO_NOTICE_FORCED);
   if (!supabaseConfigured()) return demo(DEMO_NOTICE_NO_DB);
+  const access = await getSessionAccess();
+  if (!access.ok || !access.isAdmin) return {mode:'live', data:null, notice:'請使用管理者帳號登入'};
   try {
     const ds = await loadDatasetFromDb(projectId);
     if (!ds) return { mode: 'live', data: null };
