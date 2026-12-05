@@ -2144,6 +2144,7 @@ export async function ensureUserDraftIfNeeded(
 
 export async function createActionItem(data: {
     projectId: string;
+    requestItemId?: string;
     subProjectId?: string | null;
     title: string;
     phase: string;
@@ -2188,6 +2189,7 @@ export async function createActionItem(data: {
         }
 
         const insertPayload: any = {
+            ...(data.requestItemId ? { id: data.requestItemId } : {}),
             project_id: data.projectId,
             sub_project_id: data.subProjectId || null,
             title: data.title,

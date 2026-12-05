@@ -9,7 +9,8 @@
  * 計畫排程的寫入在 plan-actions.ts（權限另有開關 PLAN_EDIT_POLICY）。
  */
 
-import { randomUUID } from 'crypto';
+import { validateMeeting, type MeetingInput } from './preparation';
+import { createHash, randomUUID } from 'crypto';
 import { createClient } from '@/lib/supabase/server';
 import { createActionItem } from '@/lib/actions';
 import { buildReviewSnapshot } from './calc';
@@ -329,11 +330,12 @@ export async function convertCorrectiveActionToActionItemAction(
       .maybeSingle();
     if (error) throw error;
     if (!ca) return { success: false, message: '找不到這筆 C/A' };
-    if (ca.action_item_id) return { success: false, message: '這筆 C/A 已經轉成待辦了' };
+    if (ca.action_item_id) return reload(projectId,'這筆對策已連結待辦');
     const { data: phase } = await supabase.from('sched_tasks').select('name').eq('id', ca.phase_task_id).maybeSingle();
     const phaseName: string = phase?.name || '';
 
     const created = await createActionItem({
+      requestItemId: ca.id,
       projectId,
       title: `[C/A] ${phaseName ? `${phaseName}：` : ''}${ca.description}`,
       phase: actionItemPhaseFor(phaseName),
@@ -344,11 +346,15 @@ export async function convertCorrectiveActionToActionItemAction(
       operator: auth.operator,
       skipUserDraft: true,
     });
-    if (!created.success || !created.data) return { success: false, message: created.message || '建立待辦失敗' };
+    if (!created.success || !created.data) {
+      // 若上次已新增待辦、寫回連結才失敗，可安全接續。
+      const existing = await supabase.from('project_action_items').select('id').eq('id',ca.id).eq('project_id',projectId).maybeSingle();
+      if (!existing.data) return { success: false, message: created.message || '建立待辦失敗' };
+    }
 
     const { error: linkErr } = await supabase
       .from('sched_corrective_actions')
-      .update({ action_item_id: created.data.id, updated_at: new Date().toISOString() })
+      .update({ action_item_id: ca.id, updated_at: new Date().toISOString() })
       .eq('id', caId);
     if (linkErr) throw linkErr;
     return reload(projectId, '已轉成待辦（可在「專案待辦」追蹤）');
@@ -360,7 +366,7 @@ export async function convertCorrectiveActionToActionItemAction(
 // ── 存成本次檢討 ───────────────────────────────────────────
 
 /** 以資料庫最新資料在伺服器端重算後存快照（不採信前端數字）；存檔後不可修改 */
-export async function saveReviewSnapshotAction(projectId: string, note: string): Promise<ReviewActionResult> {
+export async function saveReviewSnapshotAction(projectId: string, note: string, input: MeetingInput): Promise<ReviewActionResult> {
   const auth = await authorizeEdit(projectId);
   if (!auth.ok) return { success: false, message: auth.message, needLogin: auth.needLogin };
   try {
@@ -368,15 +374,27 @@ export async function saveReviewSnapshotAction(projectId: string, note: string):
     if (!ds) return { success: false, message: '找不到這個專案' };
     if (!ds.tasks.length) return { success: false, message: '還沒有排程資料，無法存檢討紀錄' };
     const today = todayInTaipei();
-    const snapshot = buildReviewSnapshot(ds, today);
+    if (ds.reviews.some(r => r.snapshot.requestId === input?.requestId && input?.requestId)) return reload(projectId, '本次檢討已儲存');
+    const problem = validateMeeting(input, ds);
+    if (problem) return {success:false, message:problem};
+    const snapshot = {...buildReviewSnapshot(ds, today), decisions:input.decisions, requestId:input.requestId};
+    // 每個基準最多一個後繼快照，並行存檔由既有 UUID 主鍵保障。
+    const id = createHash('sha256').update(JSON.stringify([projectId,input.previousId])).digest('hex').slice(0,32);
     const supabase = createClient();
     const { error } = await supabase.from('sched_reviews').insert({
+      id,
       project_id: projectId,
       review_date: today,
       note: (note || '').slice(0, 500),
       snapshot,
       created_by: auth.operator.name,
     });
+    if (error?.code === '23505') {
+      const latest = await loadDatasetFromDb(projectId);
+      return latest?.reviews.some(r => r.snapshot.requestId === input.requestId)
+        ? reload(projectId, '本次檢討已儲存')
+        : {success:false, message:'另一場檢討已儲存，請重新載入後核對'};
+    }
     if (error) throw error;
     await audit(auth.operator, projectId, auth.projectName, '存成本次檢討', `存檢討紀錄 ${today}（延遲 ${snapshot.project.delayDays ?? '—'} 天）`);
     return reload(projectId, `已存成 ${today} 檢討紀錄`);

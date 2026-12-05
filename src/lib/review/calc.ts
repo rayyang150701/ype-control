@@ -521,8 +521,7 @@ export function compareRangeFor(row: TaskRow, base: CompareBase, lastReview: Rev
 }
 
 /** 「存成本次檢討」的快照內容（伺服器端會用資料庫最新資料重算一次，不採信前端） */
-export function buildReviewSnapshot(ds: ProjectScheduleDataset, today: DateStr): ReviewSnapshot {
-  const view = computeProjectReview(ds, today);
+export function buildReviewSnapshot(ds: ProjectScheduleDataset, today: DateStr, view = computeProjectReview(ds, today)): ReviewSnapshot {
   return {
     schemaVersion: 1,
     reviewDate: today,
@@ -549,7 +548,7 @@ export function buildReviewSnapshot(ds: ProjectScheduleDataset, today: DateStr):
           taskName: taskNameOf(view.rows, r.taskId),
         })),
       ),
-      ca: p.ca.map((c) => ({ id: c.id, description: c.description, owner: c.owner, dueDate: c.dueDate, status: c.status })),
+      ca: p.ca.map((c) => ({ id: c.id, description: c.description, owner: c.owner, dueDate: c.linkedDue === undefined ? c.dueDate : c.linkedDue, status: c.status })),
     })),
     tasks: view.rows.map((r) => ({ uid: r.task.uid, start: r.current.start, finish: r.current.finish, done: r.done })),
   };

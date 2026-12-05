@@ -130,6 +130,7 @@ export interface CorrectiveAction {
   status: CorrectiveActionStatus;
   /** 轉成 project_action_items 待辦後的 id */
   actionItemId: string | null;
+  linkedDue?: string | null;
   createdBy: string | null;
   createdAt: string;
 }
@@ -137,6 +138,8 @@ export interface CorrectiveAction {
 /** 檢討紀錄快照：存檔後不可修改，「與上次比」以它為準 */
 export interface ReviewSnapshot {
   schemaVersion: 1;
+  decisions?: import('./preparation').MeetingDecision[];
+  requestId?: string;
   reviewDate: DateStr;
   baselineVersionId: string | null;
   project: {

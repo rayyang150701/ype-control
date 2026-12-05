@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ClipboardEdit, FileDown, Save, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -13,10 +13,14 @@ import {
   saveCorrectiveActionAction,
   saveReviewSnapshotAction,
 } from '@/lib/review/actions';
-import { computeProjectReview, currentLinks, signed, type CompareBase } from '@/lib/review/calc';
+import { buildReviewSnapshot, computeProjectReview, currentLinks, signed, type CompareBase } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import { demoConvertCa, demoDeleteCa, demoDeleteFa, demoImport, demoSaveCa, demoSaveFa, demoSaveReview } from '@/lib/review/demo-mutations';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
+import { MeetingHistory, ReviewPreparation } from './review-preparation';
+import {MeetingAgenda} from './meeting-agenda';
+import {agendaSources} from '@/lib/review/preparation';
+import type { MeetingDecision, MeetingInput } from '@/lib/review/preparation';
 import { PhaseCard } from './phase-card';
 import { ProjectTabs } from './project-tabs';
 import { SaveReviewDialog } from './review-dialogs';
@@ -59,6 +63,22 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
   const { role } = useAdmin();
   const { summary, phases, rows, lastReview } = view;
   const pid = ds.project.id;
+  const [showPrep,setShowPrep] = useState(false);
+  const [draft,setDraft] = useState<MeetingInput | null>(null);
+  const request = useRef<MeetingInput | null>(null);
+  const decisions = draft?.decisions ?? lastReview?.snapshot.decisions ?? [];
+  function changeDecisions(items:MeetingDecision[]) {
+    const input = {requestId:crypto.randomUUID(),previousId:draft ? draft.previousId : lastReview?.id ?? null,decisions:items};
+    request.current = input;
+    setDraft(input);
+  }
+  async function saveMeeting(note:string) {
+    const input = request.current ?? {requestId:crypto.randomUUID(),previousId:lastReview?.id ?? null,decisions};
+    request.current = input;
+    const saved = await run(()=>saveReviewSnapshotAction(pid,note,input),cur=>demoSaveReview(cur,today,note,input));
+    if (saved) { request.current=null; setDraft(null); }
+    return saved;
+  }
 
   return (
     <div className="mx-auto max-w-7xl print:max-w-none">
@@ -162,6 +182,17 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             </Stat>
           </div>
 
+          <div className="mt-4 flex gap-2 print:hidden">
+            <Button aria-expanded={showPrep} onClick={()=>setShowPrep(!showPrep)}>{showPrep ? '收合本次準備' : '本次準備'}</Button>
+            {ds.reviews.length>0 && <a href="#meeting-history" className="self-center px-2 text-sm text-blue-700 underline">查閱歷次檢討</a>}
+          </div>
+          {showPrep && <ReviewPreparation ds={ds} view={view} today={today} decisions={decisions} onChange={changeDecisions} editable={canEdit && !busy}/>}
+          {showPrep && canEdit && (mode==='demo' || role==='admin') && <MeetingAgenda
+            projectId={pid} live={mode==='live'}
+            phases={phases.map(p=>({id:p.row.task.id,name:p.row.task.name}))}
+            sample={mode==='demo' ? agendaSources(ds,buildReviewSnapshot(ds,today,view),today).slice(0,3).map(s=>({...s,question:'請確認「'+s.fact+'」的最新狀況及下一步。',missing:'現場回覆'})) : []}
+            save={input=>run(()=>saveCorrectiveActionAction(pid,null,input),cur=>demoSaveCa(cur,null,input))}
+          />}
           {/* 甘特圖 */}
           <section className="mt-4 rounded-xl border border-slate-200 bg-white p-3 print:mt-1.5 print:rounded-lg print:p-2">
             <h2 className="mb-2 text-sm font-bold text-slate-800 print:mb-1 print:text-xs">甘特圖</h2>
@@ -173,8 +204,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
             <h2 className="mb-2 text-sm font-bold text-slate-800">各階段延遲（日曆天）</h2>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4 print:grid-cols-4">
               {phases.map((p) => (
-                <PhaseCard
-                  key={p.row.task.id}
+                <div key={p.row.task.id} id={"phase-"+p.row.task.id}><PhaseCard
                   phase={p}
                   base={base}
                   canEdit={canEdit}
@@ -189,22 +219,12 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
                   onConvertCa={(c) =>
                     run(() => convertCorrectiveActionToActionItemAction(pid, c.id), (cur) => demoConvertCa(cur, c.id))
                   }
-                />
+                /></div>
               ))}
             </div>
           </section>
 
-          {ds.reviews.length > 0 && (
-            <section className="mt-4 text-xs text-slate-500 print:hidden">
-              歷次檢討紀錄：
-              {ds.reviews.slice(0, 8).map((r) => (
-                <span key={r.id} className="ml-2 rounded bg-slate-100 px-1.5 py-0.5">
-                  {fmtDate(r.reviewDate)}
-                  {r.note && `（${r.note}）`}
-                </span>
-              ))}
-            </section>
-          )}
+          <MeetingHistory records={ds.reviews}/>
         </>
       )}
 
@@ -214,7 +234,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         today={today}
         summary={summary}
         busy={busy}
-        onSave={(note) => run(() => saveReviewSnapshotAction(pid, note), (cur) => demoSaveReview(cur, today, note))}
+        onSave={saveMeeting}
       />
     </div>
   );
