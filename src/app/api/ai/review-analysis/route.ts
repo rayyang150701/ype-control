@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authorizeAdminAi } from '@/lib/module-access-server';
 import { loadDatasetFromDb } from '@/lib/review/data';
-import { computeProjectReview } from '@/lib/review/calc';
+import { agendaSources } from '@/lib/review/preparation';
+import { buildReviewSnapshot, computeProjectReview } from '@/lib/review/calc';
 import { buildReviewAiContext } from '@/lib/review/critical-path';
 import { todayInTaipei } from '@/lib/review/dates';
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic';
 const TIMEOUT_MS = 50_000;
 
 const SYSTEM = `你是專案時程分析顧問，用繁體中文回答。使用者提供一個專案的檢討資料（JSON）：
-- criticalPath：決定專案完工日的任務鏈（由前到後），pushedDays＝被前置任務推遲的天數，ownDelayDays＝自身延誤天數。
+- criticalPath：目前追溯到的一條延誤鏈，可能有其他並行路徑（由前到後），pushedDays＝被前置任務推遲的天數，ownDelayDays＝自身延誤天數。
 - phases：各階段延誤、被推遲天數、自身延誤、尚未說明天數、F/A 延誤原因（parallel=true 表示並行、未影響完工）。
 - topOwnDelays：自身延誤最多的任務。延誤一律為日曆天。
 請根據資料（不要編造資料裡沒有的事實）輸出 JSON：
@@ -82,6 +83,20 @@ export async function POST(request: NextRequest) {
   const context = buildReviewAiContext(view, ds, today);
 
   try {
+    if (body.agenda === true) {
+      const sources = agendaSources(ds,buildReviewSnapshot(ds,today,view),today);
+      const prompt = '依參考資料整理最多三個本次檢討議題。輸出 JSON {agenda:[{source,question,missing}]}，每項引用一個提供的 source，question 是具體追問，missing 是待確認資訊。只解讀資料，不推測責任或承諾追回天數。相依分析只追溯一條鏈。';
+      const result = JSON.parse((await callModel(prompt,JSON.stringify({sources,phases:context.phases,reschedule:view.reschedule.status}))).replace(/^```(?:json)?\s*|\s*```$/g,''));
+      const bySource = new Map(sources.map(s=>[s.source,s.fact]));
+      const seen = new Set<string>();
+      const agenda = arr(result?.agenda).flatMap((t:any)=>{
+        const source=str(t?.source), fact=bySource.get(source), question=str(t?.question);
+        if (!fact || !question || seen.has(source)) return [];
+        seen.add(source);
+        return [{source,fact,question,missing:str(t?.missing)}];
+      }).slice(0,3);
+      return NextResponse.json({success:true,agenda});
+    }
     const raw = await callModel(SYSTEM, JSON.stringify(context));
     const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ''));
     const analysis = {

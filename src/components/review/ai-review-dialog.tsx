@@ -58,15 +58,15 @@ export function AiReviewButton({ view, ds, live }: { view: ProjectReviewView; ds
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[88vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>關鍵路徑與延誤卡點</DialogTitle>
+            <DialogTitle>延誤鏈與目前卡點</DialogTitle>
             <DialogDescription>
-              關鍵路徑由系統依相依與目前日期算出（決定專案完工日的任務鏈）；AI 依此與 F/A 解讀主要卡點並給建議。
+              系統依相依與目前日期回溯一條延誤鏈，可能另有並行路徑；AI 依此與 F/A 解讀主要卡點並給建議。
             </DialogDescription>
           </DialogHeader>
 
           <section>
             <h3 className="mb-1 text-sm font-bold text-slate-800">
-              關鍵路徑（{chain.length} 項，完工 {fmtDate(view.summary.forecastFinish)}）
+              目前追溯到的延誤鏈（{chain.length} 項，完工 {fmtDate(view.summary.forecastFinish)}）
             </h3>
             {chain.length === 0 ? (
               <p className="text-sm text-slate-500">沒有足夠的相依資料可以算出關鍵路徑。</p>
@@ -124,7 +124,7 @@ export function AiReviewButton({ view, ds, live }: { view: ProjectReviewView; ds
                 )}
                 {analysis.criticalPath.length > 0 && (
                   <div>
-                    <h4 className="mb-1 font-bold">關鍵路徑解讀</h4>
+                    <h4 className="mb-1 font-bold">延誤鏈解讀</h4>
                     <ul className="list-disc space-y-0.5 pl-5">
                       {analysis.criticalPath.map((c, i) => (
                         <li key={i}>

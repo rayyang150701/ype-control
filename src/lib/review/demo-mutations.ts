@@ -102,7 +102,14 @@ export function demoConvertCa(ds: ProjectScheduleDataset, caId: string): ReviewA
   );
 }
 
-export function demoSaveReview(ds: ProjectScheduleDataset, today: DateStr, note: string): ReviewActionResult {
+import { validateMeeting, type MeetingInput } from './preparation';
+
+export function demoSaveReview(ds: ProjectScheduleDataset, today: DateStr, note: string, input?: MeetingInput): ReviewActionResult {
+  if (input) {
+    if (ds.reviews.some(r => r.snapshot.requestId === input.requestId)) return ok(ds, "已儲存");
+    const problem = validateMeeting(input, ds);
+    if (problem) return bad(problem);
+  }
   if (!ds.tasks.length) return bad('還沒有排程資料，無法存檢討紀錄');
   const rec = {
     id: newId('rv'),
@@ -110,7 +117,7 @@ export function demoSaveReview(ds: ProjectScheduleDataset, today: DateStr, note:
     note: note.slice(0, 500),
     createdAt: nowIso(),
     createdBy: '展示',
-    snapshot: buildReviewSnapshot(ds, today),
+    snapshot: {...buildReviewSnapshot(ds, today), decisions:input?.decisions ?? ds.reviews[0]?.snapshot.decisions ?? [], requestId:input?.requestId},
   };
   return ok({ ...ds, reviews: [rec, ...ds.reviews] }, `已存成 ${today} 檢討紀錄（展示模式）`);
 }
