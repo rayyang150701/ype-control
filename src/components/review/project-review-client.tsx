@@ -25,6 +25,7 @@ import { PhaseCard } from './phase-card';
 import { ProjectTabs } from './project-tabs';
 import { SaveReviewDialog } from './review-dialogs';
 import { AiReviewButton } from './ai-review-dialog';
+import { TrackerEventsPanel } from './tracker-events-panel';
 import { useAdmin } from '@/components/admin-context';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
@@ -139,6 +140,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         </div>
       </div>
       <ProjectTabs projectId={pid} active="review" mode={mode} />
+      <TrackerEventsPanel ypeProjectId={pid} mode={mode} />
 
       {!summary.hasSchedule ? (
         <div className="mt-6 rounded-xl border border-dashed border-slate-300 p-10 text-center text-slate-600">
