@@ -4,15 +4,16 @@ import Link from 'next/link';
 import type { ReviewDataMode } from '@/lib/review/types';
 import { withDemo } from './shared';
 
-export type ProjectTab = 'review' | 'progress' | 'plan';
+export type ProjectTab = 'review' | 'progress' | 'plan' | 'simulate';
 
 const TABS: { key: ProjectTab; label: string; path: string }[] = [
   { key: 'review', label: '檢討頁', path: '' },
   { key: 'progress', label: '實際進度', path: '/progress' },
   { key: 'plan', label: '計畫排程', path: '/plan' },
+  { key: 'simulate', label: '衝擊模擬', path: '/simulate' },
 ];
 
-/** 單一專案的三個分頁：檢討頁／實際進度／計畫排程 */
+/** 單一專案的四個分頁：檢討頁／實際進度／計畫排程／衝擊模擬 */
 export function ProjectTabs({ projectId, active, mode }: { projectId: string; active: ProjectTab; mode: ReviewDataMode }) {
   const base = `/project-review/${encodeURIComponent(projectId)}`;
   return (
