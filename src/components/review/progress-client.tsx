@@ -108,7 +108,7 @@ function ProgressInner({ initial, mode, notice, today }: Props) {
   }
 
   return (
-    <div className={showPlan ? 'mx-auto max-w-[1600px] lg:grid lg:grid-cols-[minmax(0,46rem)_minmax(0,1fr)] lg:gap-5' : 'mx-auto max-w-3xl'}>
+    <div className={showPlan ? 'mx-auto max-w-[1800px] lg:grid lg:grid-cols-[minmax(0,52rem)_minmax(0,1fr)] lg:gap-5' : 'mx-auto max-w-5xl'}>
       <div className="min-w-0">
       <ModeBanner mode={mode} notice={notice} />
       <BackLink href={withDemo(`/project-review/${pid}`, mode)} label="回檢討頁" />

@@ -126,7 +126,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
   const late = withSchedule.filter((r) => (r.s.delayDays ?? 0) > 0);
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-[1800px]">
       <ReviewPrintStyles />
       <ModeBanner mode={mode} notice={notice} />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

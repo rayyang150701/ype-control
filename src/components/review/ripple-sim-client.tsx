@@ -4,13 +4,15 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Activity, AlertTriangle, GitBranch, Layers, Presentation, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { fmtDate } from '@/lib/review/dates';
-import { runRippleSimulation, type MitigationOp } from '@/lib/review/ripple-sim';
+import { datasetFromVersion, runRippleSimulation, type MitigationOp } from '@/lib/review/ripple-sim';
 import type { DateStr, ProjectScheduleDataset, ReviewDataMode } from '@/lib/review/types';
+import { summarizeVersionHistory } from '@/lib/review/version-diff';
 import { DominoChainPanel } from './domino-chain-panel';
 import { ProjectTabs } from './project-tabs';
 import { RippleGanttTable } from './ripple-gantt-table';
 import { BackLink, ModeBanner, ReviewViewGate, withDemo } from './shared';
 import { StakeholderView } from './stakeholder-view';
+import { VersionHistoryPanel } from './version-history-panel';
 import { useReviewDataset } from './use-review-dataset';
 
 interface Props {
@@ -35,14 +37,41 @@ function RippleSimInner({ initial, mode, notice, today }: Props) {
   const { ds } = useReviewDataset(initial, mode);
   const [viewMode, setViewMode] = useState<ViewMode>('pm');
   const [pmSubView, setPmSubView] = useState<PmSubView>('gantt');
+  const [simSourceId, setSimSourceId] = useState<string>('current');
   const [delayMap, setDelayMap] = useState<Record<string, number>>({});
   const [appliedMitigations, setAppliedMitigations] = useState<MitigationOp[]>([]);
 
   const pid = ds.project.id;
-  const sim = useMemo(
-    () => runRippleSimulation(ds, today, delayMap, appliedMitigations),
-    [ds, today, delayMap, appliedMitigations],
+  const allVersions = useMemo(
+    () => ds.versions ?? (ds.baseline ? [ds.baseline] : []),
+    [ds.versions, ds.baseline],
   );
+  const versionEntries = useMemo(() => summarizeVersionHistory(allVersions), [allVersions]);
+
+  const activeEntry = useMemo(
+    () => (simSourceId === 'current' ? null : versionEntries.find((e) => e.version.id === simSourceId) ?? null),
+    [simSourceId, versionEntries],
+  );
+
+  const effectiveDs = useMemo(
+    () => (activeEntry ? datasetFromVersion(ds, activeEntry.version) : ds),
+    [ds, activeEntry],
+  );
+
+  const sim = useMemo(
+    () => runRippleSimulation(effectiveDs, today, delayMap, appliedMitigations),
+    [effectiveDs, today, delayMap, appliedMitigations],
+  );
+
+  const handleSelectSource = (nextId: string) => {
+    setSimSourceId(nextId);
+    setDelayMap({});
+    setAppliedMitigations([]);
+  };
+
+  const sourceLabel = activeEntry
+    ? `${activeEntry.label}（${fmtDate(activeEntry.version.createdAt.slice(0, 10))}${activeEntry.version.reason ? ` · ${activeEntry.version.reason}` : ''}）`
+    : '目前實際進度（最新排程＋已填實際／預計日期）';
 
   const handleChangeDelay = (uid: string, days: number) => {
     setDelayMap((prev) => {
@@ -65,7 +94,7 @@ function RippleSimInner({ initial, mode, notice, today }: Props) {
   };
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-[1800px]">
       <ModeBanner mode={mode} notice={notice} />
       <BackLink href={withDemo('/project-review', mode)} label="多專案總表" />
 
@@ -80,9 +109,10 @@ function RippleSimInner({ initial, mode, notice, today }: Props) {
         </div>
       </div>
       <ProjectTabs projectId={pid} active="simulate" mode={mode} />
+      <VersionHistoryPanel versions={allVersions} />
 
       {/* 深色戰情室容器 */}
-      <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-slate-100 shadow-2xl sm:p-5">
+      <div className="mt-3 rounded-2xl border border-slate-800 bg-slate-950 p-4 text-slate-100 shadow-2xl sm:p-5">
         {/* 戰情室頂部控制列 */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3.5">
           <div className="flex items-center gap-2.5">
@@ -91,11 +121,33 @@ function RippleSimInner({ initial, mode, notice, today }: Props) {
             </div>
             <div>
               <div className="text-sm font-extrabold tracking-tight text-white">DelayImpact × Project Ripple 戰情室</div>
-              <div className="text-[11px] text-slate-400">拉動任一任務的「延誤槓桿」，即時檢視連鎖順延與最終完工日衝擊</div>
+              <div className="text-[11px] text-slate-400">
+                目前模擬依據：<span className="font-semibold text-cyan-300">{sourceLabel}</span>
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* 模擬基準來源切換（目前實際進度 / 開案版本 / 另存新版本） */}
+            {versionEntries.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300">
+                <span className="shrink-0 text-slate-400">模擬基準：</span>
+                <select
+                  value={simSourceId}
+                  onChange={(e) => handleSelectSource(e.target.value)}
+                  className="max-w-[240px] bg-slate-900 font-semibold text-cyan-300 focus:outline-none"
+                  aria-label="選擇衝擊模擬基準版本"
+                >
+                  <option value="current">目前實際進度（最新排程）</option>
+                  {versionEntries.map((e) => (
+                    <option key={e.version.id} value={e.version.id}>
+                      {e.label}（{fmtDate(e.version.createdAt.slice(0, 10))}
+                      {e.version.reason ? ` - ${e.version.reason.slice(0, 16)}` : ''}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {/* PM 視圖切換（甘特槓桿表 / 骨牌因果鏈） */}
             {viewMode === 'pm' && sim.hasSchedule && (
               <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5 text-xs">

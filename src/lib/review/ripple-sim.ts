@@ -11,7 +11,7 @@ import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { computeProjectReview, currentLinks, type TaskRow } from './calc';
 import { diffDays, isDateStr, maxDate, minDate } from './dates';
 import { calendarFromHolidays } from './plan-engine';
-import type { DateStr, ProjectScheduleDataset, ScheduleImportLink, SchedTask } from './types';
+import type { DateStr, ProjectScheduleDataset, ScheduleImportLink, SchedTask, SchedVersion } from './types';
 
 export type ImpactStatus = 'source' | 'critical_pushed' | 'float_absorbed' | 'unaffected';
 
@@ -560,4 +560,37 @@ export function computeRippleRange(rows: readonly RippleRow[], today: DateStr): 
   const hi = maxDate(...ds, today);
   if (!lo || !hi) return null;
   return { start: lo, end: hi };
+}
+
+/**
+ * 將某個歷史版本快照（開案版本或另存新版本）轉成可供衝擊模擬的虛擬 Dataset。
+ * 僅使用該版本的計畫工期、日期與相依（不含後來才填的實際進度），方便比較「原計畫 vs 改版計畫」的延誤衝擊。
+ */
+export function datasetFromVersion(ds: ProjectScheduleDataset, version: SchedVersion): ProjectScheduleDataset {
+  const snapTasks = version.snapshot?.tasks ?? [];
+  const snapLinks = version.snapshot?.links ?? [];
+  const tasks: SchedTask[] = snapTasks.map((t, idx) => ({
+    id: `ver-${version.id}-${t.id}`,
+    uid: t.id,
+    parentUid: t.parentId,
+    sort: idx + 1,
+    wbs: t.wbs,
+    name: t.name,
+    outlineLevel: t.outlineLevel,
+    isSummary: t.isSummary,
+    durationDays: t.durationDays,
+    start: t.start,
+    finish: t.finish,
+    actualStart: null,
+    actualFinish: null,
+    forecastFinish: null,
+    percent: 0,
+    owner: t.owner ?? '',
+  }));
+
+  return {
+    ...ds,
+    tasks,
+    links: snapLinks,
+  };
 }

@@ -189,6 +189,8 @@ export interface ProjectScheduleDataset {
   project: ReviewProjectInfo;
   tasks: SchedTask[];
   baseline: SchedVersion | null;
+  /** 全部版本歷程（舊到新：v1 開案版本、v2 另存新版本…） */
+  versions?: SchedVersion[];
   delayReasons: DelayReason[];
   correctiveActions: CorrectiveAction[];
   /** 新到舊 */
