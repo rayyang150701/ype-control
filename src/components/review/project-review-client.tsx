@@ -29,6 +29,7 @@ import { TrackerEventsPanel } from './tracker-events-panel';
 import { useAdmin } from '@/components/admin-context';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewPrintStyles, ReviewViewGate, withDemo } from './shared';
+import { VersionHistoryPanel } from './version-history-panel';
 import { useReviewDataset } from './use-review-dataset';
 
 interface Props {
@@ -82,7 +83,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl print:max-w-none">
+    <div className="mx-auto max-w-[1800px] print:max-w-none">
       <ReviewPrintStyles />
       <ModeBanner mode={mode} notice={notice} />
       <BackLink href={withDemo('/project-review', mode)} label="多專案總表" />
@@ -140,6 +141,7 @@ function ProjectReviewInner({ initial, mode, notice, today }: Props) {
         </div>
       </div>
       <ProjectTabs projectId={pid} active="review" mode={mode} />
+      <VersionHistoryPanel versions={ds.versions ?? (ds.baseline ? [ds.baseline] : [])} />
       <TrackerEventsPanel ypeProjectId={pid} mode={mode} />
 
       {!summary.hasSchedule ? (

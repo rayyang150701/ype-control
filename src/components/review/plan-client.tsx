@@ -58,6 +58,7 @@ import { PlanGantt } from './plan-gantt';
 import { HolidayButton } from './holiday-button';
 import { ProjectTabs } from './project-tabs';
 import { BackLink, ModeBanner, ReviewPrintStyles, ReviewViewGate, inputCls, withDemo } from './shared';
+import { VersionHistoryPanel } from './version-history-panel';
 import { useReviewDataset } from './use-review-dataset';
 import { isMspdiXml, mspdiToImportFile } from '@/lib/review/mspdi';
 import { parseScheduleImport } from '@/lib/review/validate';
@@ -538,7 +539,7 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
 
   if (tableMissing) {
     return (
-      <div className="mx-auto max-w-7xl">
+      <div className="mx-auto max-w-[1800px]">
         {header}
         <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           計畫排程的資料表尚未建立，請先在 Supabase 執行 <code>supabase/migrations/create_sched_plan_tables.sql</code>。
@@ -557,7 +558,7 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
 
   if (!doc) {
     return (
-      <div className="mx-auto max-w-7xl">
+      <div className="mx-auto max-w-[1800px]">
         {header}
         {policyNote && <p className="mt-3 text-xs text-slate-500">{policyNote}</p>}
         <CreatePanel
@@ -619,8 +620,9 @@ function PlanInner({ initial, mode, notice, today, holidays, copySources, defaul
     );
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto max-w-[1800px]">
       {header}
+      <VersionHistoryPanel versions={ds.versions ?? (ds.baseline ? [ds.baseline] : [])} />
 
       {/* 狀態＋動作 */}
       <div className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">

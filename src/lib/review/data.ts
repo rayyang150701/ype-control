@@ -180,7 +180,7 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
   const inIds = (q: any) => q.in('project_id', ids);
   const [tasks, versions, fas, cas, reviews, plans, linkRows] = await Promise.all([
     fetchAll('sched_tasks', '*', (q) => inIds(q).is('archived_at', null).order('sort', { ascending: true })),
-    fetchAll('sched_versions', '*', (q) => inIds(q).eq('is_baseline', true)),
+    fetchAll('sched_versions', '*', (q) => inIds(q).order('created_at', { ascending: true })),
     fetchAll('sched_delay_reasons', '*', (q) => inIds(q).order('created_at', { ascending: true })),
     fetchAll('sched_corrective_actions', '*', (q) => inIds(q).order('created_at', { ascending: true })),
     fetchAll('sched_reviews', '*', (q) => inIds(q).order('created_at', { ascending: false })),
@@ -226,7 +226,12 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
     return linked ? { ...c, status: linked, linkedDue: linkedDates.get(c.actionItemId!) } : c;
   });
   const reviewBy = group(reviews, mapReview);
-  const baselineBy = new Map(versions.map((v) => [v.project_id, mapVersion(v)]));
+  const versionsBy = group(versions, mapVersion);
+  const baselineBy = new Map<string, SchedVersion>();
+  for (const [pid, list] of versionsBy) {
+    const base = list.find((v) => v.isBaseline);
+    if (base) baselineBy.set(pid, base);
+  }
   const planBy = new Map((plans ?? []).map((r) => [r.project_id, mapPlan(r)]));
   const linksBy = group(linkRows, (r) => ({
     predId: r.pred_source_uid as string,
@@ -239,6 +244,7 @@ export async function loadDatasetsFromDb(projects: ReviewProjectInfo[]): Promise
     project: p,
     tasks: tasksBy.get(p.id) ?? [],
     baseline: baselineBy.get(p.id) ?? null,
+    versions: versionsBy.get(p.id) ?? [],
     delayReasons: faBy.get(p.id) ?? [],
     correctiveActions: caBy.get(p.id) ?? [],
     reviews: reviewBy.get(p.id) ?? [],
