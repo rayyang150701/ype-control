@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { filterVisibleGanttRows, getCollapsibleUids, getDescendantCounts } from './gantt-tree';
+import { filterVisibleGanttRows, getCollapsibleUids, getCollapsibleUidsFromDepth, getDescendantCounts } from './gantt-tree';
 
-const row = (uid: string, parentUid: string | null, isLeaf: boolean) => ({
+const row = (uid: string, parentUid: string | null, isLeaf: boolean, depth = 1) => ({
+  depth,
   task: { uid, parentUid },
   isLeaf,
 });
 
 const SAMPLE_ROWS = [
-  row('p1', null, true), // 階段 1（無子任務）
-  row('p2', null, false), // 階段 2
-  row('t2-1', 'p2', true),
-  row('t2-2', 'p2', true),
-  row('p3', null, false), // 階段 3（含三層子項目）
-  row('t3-1', 'p3', false),
-  row('t3-1-1', 't3-1', true),
-  row('t3-1-2', 't3-1', true),
-  row('t3-2', 'p3', true),
+  row('p1', null, true, 1), // 階段 1（無子任務）
+  row('p2', null, false, 1), // 階段 2
+  row('t2-1', 'p2', true, 2),
+  row('t2-2', 'p2', true, 2),
+  row('p3', null, false, 1), // 階段 3（含三層子項目）
+  row('t3-1', 'p3', false, 2),
+  row('t3-1-1', 't3-1', true, 3),
+  row('t3-1-2', 't3-1', true, 3),
+  row('t3-2', 'p3', true, 2),
 ];
 
 describe('gantt-tree', () => {
@@ -50,6 +51,13 @@ describe('gantt-tree', () => {
     const allCollapsed = new Set(getCollapsibleUids(SAMPLE_ROWS));
     const visible = filterVisibleGanttRows(SAMPLE_ROWS, allCollapsed);
     expect(visible.map((r) => r.task.uid)).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('縮至第二階時保留第 1 與第 2 階，只收合第 3 階以下子任務', () => {
+    const level2Collapse = new Set(getCollapsibleUidsFromDepth(SAMPLE_ROWS, 2));
+    expect([...level2Collapse]).toEqual(['t3-1']);
+    const visible = filterVisibleGanttRows(SAMPLE_ROWS, level2Collapse);
+    expect(visible.map((r) => r.task.uid)).toEqual(['p1', 'p2', 't2-1', 't2-2', 'p3', 't3-1', 't3-2']);
   });
 
   it('遇到異常循環 parentUid 不會陷入無窮迴圈', () => {
