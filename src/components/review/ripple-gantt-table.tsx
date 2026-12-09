@@ -1,9 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Filter, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Filter, ListTree, RotateCcw } from 'lucide-react';
 import { addDays, diffDays, fmtDate } from '@/lib/review/dates';
-import { filterVisibleGanttRows, getCollapsibleUids, getDescendantCounts } from '@/lib/review/gantt-tree';
+import { filterVisibleGanttRows, getCollapsibleUids, getCollapsibleUidsFromDepth, getDescendantCounts } from '@/lib/review/gantt-tree';
 import { computeRippleRange, type RippleRow, type RippleSimResult } from '@/lib/review/ripple-sim';
 import type { DateStr } from '@/lib/review/types';
 
@@ -38,6 +38,7 @@ export function RippleGanttTable({ sim, today, delayMap, onChangeDelay, onResetA
 
   const treeRows = useMemo(() => sim.rows.map((r) => r.row), [sim.rows]);
   const collapsibleUids = useMemo(() => getCollapsibleUids(treeRows), [treeRows]);
+  const level2CollapseUids = useMemo(() => getCollapsibleUidsFromDepth(treeRows, 2), [treeRows]);
   const descendantCounts = useMemo(() => getDescendantCounts(treeRows), [treeRows]);
 
   const visibleRows = useMemo(() => {
@@ -79,7 +80,12 @@ export function RippleGanttTable({ sim, today, delayMap, onChangeDelay, onResetA
   const simFinishLeft = sim.simProjectFinish && sim.projectShiftCalendarDays > 0 ? `${pos(addDays(sim.simProjectFinish, 1))}%` : null;
 
   const hasCollapsible = collapsibleUids.length > 0;
+  const hasLevel2Collapse = level2CollapseUids.length > 0;
   const allExpanded = collapsibleUids.every((uid) => !collapsedUids.has(uid));
+  const atLevel2Only =
+    hasLevel2Collapse &&
+    collapsedUids.size === level2CollapseUids.length &&
+    level2CollapseUids.every((uid) => collapsedUids.has(uid));
   const allCollapsed = hasCollapsible && collapsibleUids.every((uid) => collapsedUids.has(uid));
 
   const toggleRow = (uid: string) => {
@@ -143,6 +149,18 @@ export function RippleGanttTable({ sim, today, delayMap, onChangeDelay, onResetA
                 <ChevronsUpDown className="h-3.5 w-3.5" />
                 全部展開
               </button>
+              {hasLevel2Collapse && (
+                <button
+                  type="button"
+                  onClick={() => setCollapsedUids(new Set(level2CollapseUids))}
+                  disabled={atLevel2Only}
+                  title="保留第 1、2 階（1.1、1.2、1.3…），收合更深子任務"
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-medium text-slate-300 transition hover:bg-slate-700 disabled:opacity-40"
+                >
+                  <ListTree className="h-3.5 w-3.5" />
+                  縮至第二階
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setCollapsedUids(new Set(collapsibleUids))}

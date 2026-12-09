@@ -103,4 +103,17 @@ describe('ripple-sim', () => {
     expect(stacked.projectShiftCalendarDays).toBeGreaterThan(single.projectShiftCalendarDays);
     expect(stacked.totalSimulatedWorkdays).toBe(7);
   });
+
+  it('歷史計畫版本模式（planOnly=true）不會把已過今天的原始計畫任務推到今天', () => {
+    // 計畫為 2026-12-01 ~ 2026-12-21，但 today 設在半年後 2027-06-01
+    const res = runRippleSimulation(makeDataset(), '2027-06-01', {}, [], { planOnly: true });
+    expect(res.baseProjectFinish).toBe('2026-12-21');
+    expect(res.simProjectFinish).toBe('2026-12-21');
+    expect(res.projectShiftCalendarDays).toBe(0);
+
+    // 在歷史計畫基準上拉動槓桿仍正常往後順延
+    const pushed = runRippleSimulation(makeDataset(), '2027-06-01', { t1: 5 }, [], { planOnly: true });
+    expect(pushed.baseProjectFinish).toBe('2026-12-21');
+    expect(pushed.projectShiftCalendarDays).toBeGreaterThanOrEqual(7);
+  });
 });

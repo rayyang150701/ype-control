@@ -1,12 +1,18 @@
 import type { TaskRow } from './calc';
 
 type TreeRowLike = Pick<TaskRow, 'isLeaf'> & {
+  depth?: number;
   task: Pick<TaskRow['task'], 'uid' | 'parentUid'>;
 };
 
 /** 列出所有有子任務、可收合的列 uid */
 export function getCollapsibleUids(rows: readonly TreeRowLike[]): string[] {
   return rows.filter((r) => !r.isLeaf).map((r) => r.task.uid);
+}
+
+/** 列出層級 >= minDepth 且有子任務的列 uid（例：minDepth=2 時，收合後保留第 1、2 階 1.1／1.2／1.3…） */
+export function getCollapsibleUidsFromDepth(rows: readonly TreeRowLike[], minDepth: number): string[] {
+  return rows.filter((r) => !r.isLeaf && (r.depth ?? 1) >= minDepth).map((r) => r.task.uid);
 }
 
 /** 計算每個父任務底下共有幾個子孫任務（用於收合時提示隱藏數量） */

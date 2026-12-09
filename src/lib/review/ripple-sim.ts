@@ -137,6 +137,7 @@ function buildEngineInputs(
   today: DateStr,
   delayMap: Record<string, number>,
   mitigations: readonly MitigationOp[],
+  planOnly: boolean,
 ): { tasks: TaskInput[]; links: LinkInput[] } {
   const crashByUid = new Map<string, number>();
   const fastTrackByKey = new Map<string, number>();
@@ -167,6 +168,8 @@ function buildEngineInputs(
     if (summary) return base;
 
     const planned: TaskInput = t.start ? { ...base, constraintType: 'SNET', constraintDate: t.start } : base;
+    // 歷史計畫版本模式（v1 開案版本／另存新版本）：忠實依該版原始計畫日期與工期起算，不套用「過期推到今天」
+    if (planOnly) return planned;
 
     if (isDone(t)) {
       const af = t.actualFinish ?? t.forecastFinish ?? t.finish;
@@ -217,7 +220,9 @@ export function runRippleSimulation(
   today: DateStr,
   delayMap: Record<string, number> = {},
   appliedMitigations: readonly MitigationOp[] = [],
+  opts: { planOnly?: boolean } = {},
 ): RippleSimResult {
+  const planOnly = !!opts.planOnly;
   const view = computeProjectReview(ds, today);
   const rowsIn = view.rows;
   if (!rowsIn.length) {
@@ -272,9 +277,9 @@ export function runRippleSimulation(
   let engineError: string | undefined;
 
   try {
-    const baseIn = buildEngineInputs(tasks, links, idOf, hasKids, calendar, today, {}, []);
+    const baseIn = buildEngineInputs(tasks, links, idOf, hasKids, calendar, today, {}, [], planOnly);
     baseRes = schedule({ projectStart, calendar, tasks: baseIn.tasks, links: baseIn.links });
-    const simIn = buildEngineInputs(tasks, links, idOf, hasKids, calendar, today, delayMap, appliedMitigations);
+    const simIn = buildEngineInputs(tasks, links, idOf, hasKids, calendar, today, delayMap, appliedMitigations, planOnly);
     simRes = schedule({ projectStart, calendar, tasks: simIn.tasks, links: simIn.links });
   } catch (e) {
     engineError = e instanceof Error ? e.message : String(e);
@@ -457,7 +462,7 @@ export function runRippleSimulation(
         const trialIn = buildEngineInputs(tasks, links, idOf, hasKids, calendar, today, delayMap, [
           ...appliedMitigations,
           { ...op, recoverableDays: 0 },
-        ]);
+        ], planOnly);
         const trialRes = schedule({ projectStart, calendar, tasks: trialIn.tasks, links: trialIn.links });
         return Math.max(0, diffDays(d10(trialRes.projectFinish), simProjectFinish));
       } catch {

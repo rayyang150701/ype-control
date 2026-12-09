@@ -59,8 +59,8 @@ function RippleSimInner({ initial, mode, notice, today }: Props) {
   );
 
   const sim = useMemo(
-    () => runRippleSimulation(effectiveDs, today, delayMap, appliedMitigations),
-    [effectiveDs, today, delayMap, appliedMitigations],
+    () => runRippleSimulation(effectiveDs, today, delayMap, appliedMitigations, { planOnly: !!activeEntry }),
+    [effectiveDs, today, delayMap, appliedMitigations, activeEntry],
   );
 
   const handleSelectSource = (nextId: string) => {

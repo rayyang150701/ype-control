@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, ListTree } from 'lucide-react';
 import { compareRangeFor, type CompareBase, type TaskRow } from '@/lib/review/calc';
 import { addDays, diffDays, fmtDate, maxDate, minDate } from '@/lib/review/dates';
-import { filterVisibleGanttRows, getCollapsibleUids, getDescendantCounts } from '@/lib/review/gantt-tree';
+import { filterVisibleGanttRows, getCollapsibleUids, getCollapsibleUidsFromDepth, getDescendantCounts } from '@/lib/review/gantt-tree';
 import type { DateStr, ReviewRecord } from '@/lib/review/types';
 
 interface Props {
@@ -60,6 +60,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const [collapsedUids, setCollapsedUids] = useState<Set<string>>(() => new Set());
 
   const collapsibleUids = useMemo(() => getCollapsibleUids(rows), [rows]);
+  const level2CollapseUids = useMemo(() => getCollapsibleUidsFromDepth(rows, 2), [rows]);
   const descendantCounts = useMemo(() => getDescendantCounts(rows), [rows]);
 
   const allItems = useMemo(
@@ -125,7 +126,12 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
   const hasCollapsible = collapsibleUids.length > 0;
+  const hasLevel2Collapse = level2CollapseUids.length > 0;
   const allExpanded = collapsibleUids.every((uid) => !collapsedUids.has(uid));
+  const atLevel2Only =
+    hasLevel2Collapse &&
+    collapsedUids.size === level2CollapseUids.length &&
+    level2CollapseUids.every((uid) => collapsedUids.has(uid));
   const allCollapsed = hasCollapsible && collapsibleUids.every((uid) => collapsedUids.has(uid));
 
   const toggleRow = (uid: string) => {
@@ -137,6 +143,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     });
   };
   const expandAll = () => setCollapsedUids(new Set());
+  const collapseToLevel2 = () => setCollapsedUids(new Set(level2CollapseUids));
   const collapseAll = () => setCollapsedUids(new Set(collapsibleUids));
 
   const pos = (d: DateStr) => (diffDays(range.start, d) / range.total) * 100;
@@ -217,6 +224,18 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
               <ChevronsUpDown className="h-3.5 w-3.5" />
               階段全部展開
             </button>
+            {hasLevel2Collapse && (
+              <button
+                type="button"
+                onClick={collapseToLevel2}
+                disabled={atLevel2Only}
+                title="保留第 1、2 階（1.1、1.2、1.3…），收合更深子任務"
+                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ListTree className="h-3.5 w-3.5" />
+                縮至第二階
+              </button>
+            )}
             <button
               type="button"
               onClick={collapseAll}
