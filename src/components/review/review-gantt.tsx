@@ -19,6 +19,13 @@ interface Props {
 }
 
 type Seg = { d: string; red: boolean; ax: number; ay: number; dir: 1 | -1 };
+type TimeScale = 'month' | 'quarter' | 'year';
+
+const TIME_SCALE_META: Record<TimeScale, { label: string; wrapCls: string; minWCls: string; title: string }> = {
+  month: { label: '月', wrapCls: 'w-full', minWCls: 'min-w-[760px]', title: '全寬顯示、逐月刻度（適合寬螢幕細看）' },
+  quarter: { label: '季', wrapCls: 'max-w-[1050px]', minWCls: 'min-w-[680px]', title: '精簡寬度＋季刻度（截圖貼簡報文字更清晰）' },
+  year: { label: '年', wrapCls: 'max-w-[820px]', minWCls: 'min-w-[600px]', title: '緊湊寬度＋半年／年刻度（適合半版簡報截圖）' },
+};
 
 const monthStart = (d: DateStr) => `${d.slice(0, 7)}-01`;
 function nextMonth(d: DateStr): DateStr {
@@ -34,6 +41,7 @@ function nextMonth(d: DateStr): DateStr {
  * 支援個別階段收合／展開與一鍵全部展開／全部縮起（預設全部展開，不記憶）。
  */
 export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links }: Props) {
+  const [scale, setScale] = useState<TimeScale>('month');
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
   useEffect(() => {
@@ -121,7 +129,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLinks, linksKey, visibleKey, collapsedUids]);
+  }, [showLinks, linksKey, visibleKey, collapsedUids, scale]);
 
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
@@ -148,7 +156,22 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
 
   const pos = (d: DateStr) => (diffDays(range.start, d) / range.total) * 100;
   const span = (s: DateStr, f: DateStr) => ({ left: `${pos(s)}%`, width: `${Math.max(pos(addDays(f, 1)) - pos(s), 0.4)}%` });
-  const labelEvery = range.months.length > 30 ? 6 : range.months.length > 14 ? 3 : 1;
+  const scaleMeta = TIME_SCALE_META[scale];
+  const monthLabel = (m: DateStr, i: number): string | null => {
+    const mm = +m.slice(5, 7);
+    const yy = m.slice(2, 4);
+    if (scale === 'year') {
+      if (mm === 1) return m.slice(0, 4);
+      if (mm === 7) return `${yy}/07`;
+      return i === 0 ? `${yy}/${m.slice(5, 7)}` : null;
+    }
+    if (scale === 'quarter') {
+      if (mm === 1 || mm === 4 || mm === 7 || mm === 10) return `${yy} Q${Math.floor((mm - 1) / 3) + 1}`;
+      return i === 0 ? `${yy}/${m.slice(5, 7)}` : null;
+    }
+    const every = range.months.length > 30 ? 3 : range.months.length > 18 ? 2 : 1;
+    return i % every === 0 ? m.slice(2, 7).replace('-', '/') : null;
+  };
   const todayLeft = `${pos(today)}%`;
   const baseLabel = base === 'baseline' ? '開案版本' : '上次檢討';
 
@@ -213,6 +236,27 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             {showLinks ? '相依線：隱藏' : '相依線：顯示'}
           </button>
         )}
+        <div
+          className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 text-xs font-semibold print:hidden"
+          role="group"
+          aria-label="時間比例"
+          title="切換甘特圖寬度與刻度比例（選「季」或「年」收緊寬度，截圖貼簡報時左邊文字更大）"
+        >
+          <span className="px-1.5 text-[11px] font-medium text-slate-500">比例</span>
+          {(['month', 'quarter', 'year'] as TimeScale[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setScale(s)}
+              title={TIME_SCALE_META[s].title}
+              className={`rounded px-2 py-0.5 transition ${
+                scale === s ? 'bg-slate-800 text-white' : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {TIME_SCALE_META[s].label}
+            </button>
+          ))}
+        </div>
         {hasCollapsible && (
           <div className="ml-auto flex items-center gap-1.5 print:hidden">
             <button
@@ -249,17 +293,24 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200 print:overflow-visible print:rounded">
-        <div className="min-w-[760px] print:min-w-0">
-          {/* 月份刻度 */}
+      <div className={`overflow-x-auto rounded-lg border border-slate-200 transition-all print:max-w-none print:overflow-visible print:rounded ${scaleMeta.wrapCls}`}>
+        <div className={`${scaleMeta.minWCls} print:min-w-0`}>
+          {/* 時間刻度（月／季／年） */}
           <div className="flex border-b border-slate-300 bg-slate-100 text-xs font-bold text-slate-800 print:text-[10px]">
             <div className="sticky left-0 z-10 w-56 shrink-0 border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 sm:w-72 print:static print:w-52 print:py-0.5">任務</div>
             <div className="relative h-7 flex-1 print:h-5">
-              {range.months.map((m, i) => (
-                <div key={m} className="absolute top-0 h-full border-l border-slate-200" style={{ left: `${pos(m)}%` }}>
-                  {i % labelEvery === 0 && <span className="ml-1.5 whitespace-nowrap leading-7 print:leading-5">{m.slice(2, 7).replace('-', '/')}</span>}
-                </div>
-              ))}
+              {range.months.map((m, i) => {
+                const lbl = monthLabel(m, i);
+                return (
+                  <div
+                    key={m}
+                    className={`absolute top-0 h-full border-l ${lbl ? 'border-slate-300' : 'border-slate-200/60'}`}
+                    style={{ left: `${pos(m)}%` }}
+                  >
+                    {lbl && <span className="ml-1.5 whitespace-nowrap leading-7 print:leading-5">{lbl}</span>}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
