@@ -187,7 +187,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
 
   return (
     <div className="review-print-color">
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 print:mb-1 print:gap-x-3 print:text-[10px]">
+      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-slate-800 print:mb-1 print:gap-x-3 print:text-[10px]">
         <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-6 rounded bg-slate-400" />{baseLabel}</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-blue-500" />目前（進行中／預估）</span>
         <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-emerald-500" />已完成</span>
@@ -252,12 +252,12 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
       <div className="overflow-x-auto rounded-lg border border-slate-200 print:overflow-visible print:rounded">
         <div className="min-w-[760px] print:min-w-0">
           {/* 月份刻度 */}
-          <div className="flex border-b border-slate-200 bg-slate-50 text-[11px] text-slate-500 print:text-[10px]">
-            <div className="sticky left-0 z-10 w-44 shrink-0 border-r border-slate-200 bg-slate-50 px-2 py-1 sm:w-56 print:static print:w-52 print:py-0.5">任務</div>
-            <div className="relative h-6 flex-1 print:h-5">
+          <div className="flex border-b border-slate-300 bg-slate-100 text-xs font-bold text-slate-800 print:text-[10px]">
+            <div className="sticky left-0 z-10 w-56 shrink-0 border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 sm:w-72 print:static print:w-52 print:py-0.5">任務</div>
+            <div className="relative h-7 flex-1 print:h-5">
               {range.months.map((m, i) => (
                 <div key={m} className="absolute top-0 h-full border-l border-slate-200" style={{ left: `${pos(m)}%` }}>
-                  {i % labelEvery === 0 && <span className="ml-1 whitespace-nowrap leading-6 print:leading-5">{m.slice(2, 7).replace('-', '/')}</span>}
+                  {i % labelEvery === 0 && <span className="ml-1.5 whitespace-nowrap leading-7 print:leading-5">{m.slice(2, 7).replace('-', '/')}</span>}
                 </div>
               ))}
             </div>
@@ -291,8 +291,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 }`}
               >
                 <div
-                  className="sticky left-0 z-10 flex w-44 shrink-0 items-center gap-1 border-r border-slate-200 px-2 py-1 text-xs sm:w-56 print:static print:w-52 print:py-0 print:text-[10px] print:leading-tight"
-                  style={{ paddingLeft: `${0.5 + (r.depth - 1) * 0.75}rem`, backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
+                  className="sticky left-0 z-10 flex w-56 shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 text-sm sm:w-72 print:static print:w-52 print:py-0 print:text-[10px] print:leading-tight"
+                  style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
                 >
                   {canCollapse ? (
                     <button
@@ -304,29 +304,29 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                       title={`${r.task.wbs} ${r.task.name}（點擊${isCollapsed ? '展開' : '縮起'}）`}
                     >
                       {isCollapsed ? (
-                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-500 print:hidden" />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
                       ) : (
-                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500 print:hidden" />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
                       )}
-                      <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-bold text-slate-800' : 'font-semibold text-slate-700'}`}>
-                        {r.task.wbs && <span className="mr-1 text-slate-400">{r.task.wbs}</span>}
+                      <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-bold text-slate-900'}`}>
+                        {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
                         {r.task.name}
                       </span>
                       {isCollapsed && hiddenCount > 0 && (
-                        <span className="shrink-0 rounded bg-slate-200/80 px-1 text-[10px] font-medium text-slate-600 print:hidden">
+                        <span className="shrink-0 rounded bg-slate-200 px-1.5 text-xs font-bold text-slate-700 print:hidden">
                           +{hiddenCount}
                         </span>
                       )}
                     </button>
                   ) : (
-                    <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-bold text-slate-800' : 'text-slate-700'}`} title={`${r.task.wbs} ${r.task.name}`}>
-                      {r.task.wbs && <span className="mr-1 text-slate-400">{r.task.wbs}</span>}
+                    <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'}`} title={`${r.task.wbs} ${r.task.name}`}>
+                      {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
                       {r.task.name}
                     </span>
                   )}
                   <span
-                    className={`shrink-0 text-[10px] tabular-nums print:text-[9px] ${
-                      r.progress >= 100 ? 'text-emerald-600' : canCollapse ? 'font-bold text-slate-700' : 'text-slate-500'
+                    className={`shrink-0 text-xs font-bold tabular-nums print:text-[9px] ${
+                      r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
                     }`}
                     title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
                   >
@@ -334,15 +334,15 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                   </span>
                   {delay !== null && delay !== 0 && (
                     <span
-                      className={`shrink-0 text-[10px] font-bold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-600'}`}
+                      className={`shrink-0 text-xs font-extrabold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
                       title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
                     >
                       {delay > 0 ? `+${delay}` : delay}
-                      {split && pushed > 0 && <span className="ml-0.5 font-semibold text-orange-500">(推{pushed})</span>}
+                      {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
                     </span>
                   )}
                 </div>
-                <div className="relative h-8 flex-1 print:h-[18px]">
+                <div className="relative h-9 flex-1 print:h-[18px]">
                   {cmp?.start && cmp.finish && (
                     <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '70%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
                   )}
