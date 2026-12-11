@@ -182,6 +182,8 @@ export interface ReviewProjectInfo {
   clientName: string;
   /** 負責 PM 是否對得上系統帳號（false＝對不上，該負責人無法在檢討會編輯；undefined＝未檢查） */
   responsiblePmIsAccount?: boolean;
+  /** 內部專案狀態（undefined 視為進行中；已結案預設於總表隱藏，可勾選顯示） */
+  internalStatus?: 'in_progress' | 'on_hold' | 'completed';
 }
 
 /** 一個專案在檢討會需要的全部原始資料；畫面上的數字都由 calc.ts 從它算出來 */

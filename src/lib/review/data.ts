@@ -266,7 +266,7 @@ function demoResult<T>(data: T, notice: string): ReviewLoadResult<T> {
   return { mode: 'demo', data, notice };
 }
 
-/** 多專案總表：已開案、進行中／暫緩的專案 */
+/** 多專案總表：已開案的進行中／暫緩／已結案專案（已結案預設於畫面隱藏，可勾選顯示） */
 export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoadResult<ProjectScheduleDataset[]>> {
   if (forceDemo) return demoResult(buildDemoDatasets(), DEMO_NOTICE_FORCED);
   if (!supabaseConfigured()) return demoResult(buildDemoDatasets(), DEMO_NOTICE_NO_DB);
@@ -278,7 +278,11 @@ export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoad
     const pmIsAccount = (pm: string) =>
       !pm || accounts.some((u) => isResponsiblePerson(pm, { displayName: u.displayName, email: u.email, username: u.username }));
     const projects: ReviewProjectInfo[] = all
-      .filter((p) => p.projectCategory === '已開案' && (p.internalStatus === 'in_progress' || p.internalStatus === 'on_hold'))
+      .filter(
+        (p) =>
+          p.projectCategory === '已開案' &&
+          (p.internalStatus === 'in_progress' || p.internalStatus === 'on_hold' || p.internalStatus === 'completed'),
+      )
       .map((p) => ({
         id: p.id,
         name: p.name,
@@ -286,6 +290,10 @@ export async function loadReviewOverview(forceDemo: boolean): Promise<ReviewLoad
         responsiblePm: p.responsiblePm || '',
         clientName: p.clientName || '',
         responsiblePmIsAccount: pmIsAccount(p.responsiblePm || ''),
+        internalStatus:
+          p.internalStatus === 'completed' || p.internalStatus === 'on_hold' || p.internalStatus === 'in_progress'
+            ? p.internalStatus
+            : 'in_progress',
       }));
     return { mode: 'live', data: await loadDatasetsFromDb(projects) };
   } catch (e) {

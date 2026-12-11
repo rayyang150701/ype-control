@@ -105,10 +105,19 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
   const [q, setQ] = useState('');
   const [client, setClient] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
-  const pms = Array.from(new Set(datasets.map((d) => d.project.responsiblePm).filter(Boolean))).sort();
-  const clients = Array.from(new Set(datasets.map((d) => d.project.clientName).filter(Boolean))).sort();
+  const [showCompleted, setShowCompleted] = useState(false);
+  const completedCount = useMemo(
+    () => rows.filter(({ ds }) => ds.project.internalStatus === 'completed').length,
+    [rows],
+  );
+  const visibleBase = useMemo(
+    () => (showCompleted ? rows : rows.filter(({ ds }) => ds.project.internalStatus !== 'completed')),
+    [rows, showCompleted],
+  );
+  const pms = Array.from(new Set(visibleBase.map(({ ds }) => ds.project.responsiblePm).filter(Boolean))).sort();
+  const clients = Array.from(new Set(visibleBase.map(({ ds }) => ds.project.clientName).filter(Boolean))).sort();
   const needle = q.trim().toLowerCase();
-  const shown = rows.filter(({ ds, s }) => {
+  const shown = visibleBase.filter(({ ds, s }) => {
     if (pm && ds.project.responsiblePm !== pm) return false;
     if (client && ds.project.clientName !== client) return false;
     if (status && statusOf(s) !== status) return false;
@@ -182,6 +191,17 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             </option>
           ))}
         </select>
+        {completedCount > 0 && (
+          <label className="inline-flex h-9 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-700 hover:bg-slate-100">
+            <input
+              type="checkbox"
+              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              checked={showCompleted}
+              onChange={(e) => setShowCompleted(e.target.checked)}
+            />
+            <span>顯示已結案（{completedCount}）</span>
+          </label>
+        )}
         {filtered && (
           <button
             type="button"
@@ -194,7 +214,7 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             }}
           >
             <X className="h-4 w-4" />
-            清除（{shown.length}/{rows.length}）
+            清除（{shown.length}/{visibleBase.length}）
           </button>
         )}
       </div>
@@ -219,9 +239,16 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
             {shown.map(({ ds, s }) => (
               <tr key={ds.project.id} className="border-t border-slate-100 align-top hover:bg-slate-50/60">
                 <td className="px-3 py-2">
-                  <Link href={withDemo(`/project-review/${ds.project.id}`, mode)} className="font-semibold text-slate-900 hover:text-blue-700 hover:underline">
-                    {ds.project.name}
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Link href={withDemo(`/project-review/${ds.project.id}`, mode)} className="font-semibold text-slate-900 hover:text-blue-700 hover:underline">
+                      {ds.project.name}
+                    </Link>
+                    {ds.project.internalStatus === 'completed' && (
+                      <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                        已結案
+                      </span>
+                    )}
+                  </div>
                   {ds.project.caseNumber && <div className="text-[11px] text-slate-400">{ds.project.caseNumber}</div>}
                 </td>
                 <td className="px-3 py-2 text-slate-700">
@@ -271,7 +298,14 @@ function OverviewInner({ datasets: initial, mode, notice, today }: Props) {
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="truncate font-bold text-slate-900">{ds.project.name}</div>
+                <div className="flex items-center gap-1.5">
+                  <div className="truncate font-bold text-slate-900">{ds.project.name}</div>
+                  {ds.project.internalStatus === 'completed' && (
+                    <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                      已結案
+                    </span>
+                  )}
+                </div>
                 <div className="text-xs text-slate-500">
                   負責人 {ds.project.responsiblePm || '—'}
                   <PmAccountWarning ds={ds} />
