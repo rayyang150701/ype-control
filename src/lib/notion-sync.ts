@@ -180,3 +180,56 @@ export async function fetchAllNotionTrips(
 
   return pages;
 }
+
+// ─────────────────────────────────────────────
+// 刪除比對工具函式
+// ─────────────────────────────────────────────
+export function normalizeNotionPageId(pageId: string): string {
+  return pageId.replace(/-/g, '').toLowerCase();
+}
+
+export function isNotionPageActive(page: {
+  archived?: boolean;
+  in_trash?: boolean;
+}): boolean {
+  return !page.archived && !page.in_trash;
+}
+
+/**
+ * 找出「Supabase 仍有 notion_page_id，但 Notion 端已不存在（或已刪除／封存）」的頁面 ID。
+ *
+ * 安全防護：
+ * - 若 Notion 本次回傳 0 筆有效頁面（可能是 API 異常或權限變更），直接回傳空陣列，避免誤刪全部行程。
+ * - 只處理 notion_page_id 不為 null 的紀錄，手動建立的行程不會受影響。
+ * - 比對時忽略破折號與大小寫差異，並回傳資料庫中原始儲存的 notion_page_id 供刪除查詢使用。
+ */
+export function findDeletedNotionPageIds(
+  existingTrips: ReadonlyArray<{ notion_page_id: string | null }>,
+  notionPages: ReadonlyArray<{ id: string; archived?: boolean; in_trash?: boolean }>
+): string[] {
+  const activeNormalizedIds = new Set<string>();
+  for (const page of notionPages) {
+    if (page.id && isNotionPageActive(page)) {
+      activeNormalizedIds.add(normalizeNotionPageId(page.id));
+    }
+  }
+
+  // 空清單防呆：Notion 回傳 0 筆有效頁面時，不執行任何批次刪除
+  if (activeNormalizedIds.size === 0) {
+    return [];
+  }
+
+  const deletedIds: string[] = [];
+  const seen = new Set<string>();
+
+  for (const trip of existingTrips) {
+    if (!trip.notion_page_id) continue;
+    const normalized = normalizeNotionPageId(trip.notion_page_id);
+    if (!activeNormalizedIds.has(normalized) && !seen.has(trip.notion_page_id)) {
+      seen.add(trip.notion_page_id);
+      deletedIds.push(trip.notion_page_id);
+    }
+  }
+
+  return deletedIds;
+}
