@@ -8,7 +8,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Client as NotionClient } from '@notionhq/client';
 import { createClient } from '@/lib/supabase/server';
-import { fetchAllNotionTrips, notionPageToTrip } from '@/lib/notion-sync';
+import {
+  fetchAllNotionTrips,
+  findDeletedNotionPageIds,
+  isNotionPageActive,
+  notionPageToTrip,
+} from '@/lib/notion-sync';
 
 // ─────────────────────────────────────────────
 // 環境變數
@@ -63,11 +68,12 @@ async function runSync(): Promise<NextResponse> {
     // 1. 從 Notion 拉取所有行程
     console.log('[Notion Sync] 開始從 Notion 拉取行程...');
     const pages = await fetchAllNotionTrips(notion, NOTION_DATABASE_ID);
-    console.log(`[Notion Sync] 拉取到 ${pages.length} 筆 Notion 行程`);
+    const activePages = pages.filter((page) => isNotionPageActive(page as any));
+    console.log(`[Notion Sync] 拉取到 ${activePages.length} 筆有效 Notion 行程（原始 ${pages.length} 筆）`);
 
     // 2. 轉換為系統格式（非同步取得頁面內文）
     const notionTrips = (
-      await Promise.all(pages.map((page) => notionPageToTrip(notion, page)))
+      await Promise.all(activePages.map((page) => notionPageToTrip(notion, page)))
     ).filter((t): t is NonNullable<typeof t> => t !== null);
 
     console.log(`[Notion Sync] 成功轉換 ${notionTrips.length} 筆行程`);
@@ -172,9 +178,35 @@ async function runSync(): Promise<NextResponse> {
       }
     }
 
+    // 6. 同步刪除：清除在 Notion 端已刪除（不存在於最新拉取清單）的同步行程
+    //    僅比對具有 notion_page_id 的資料，手動新增的行程不受影響；
+    //    若 Notion 回傳 0 筆有效頁面則略過刪除以防 API 異常導致誤刪。
+    const deletedIdsToRemove = findDeletedNotionPageIds(
+      (existingTrips ?? []) as Array<{ notion_page_id: string | null }>,
+      pages as Array<{ id: string; archived?: boolean; in_trash?: boolean }>
+    );
+
+    let deleted = 0;
+    const DELETE_BATCH_SIZE = 100;
+    for (let i = 0; i < deletedIdsToRemove.length; i += DELETE_BATCH_SIZE) {
+      const batch = deletedIdsToRemove.slice(i, i + DELETE_BATCH_SIZE);
+      const { error: deleteError } = await supabase
+        .from('business_trips')
+        .delete()
+        .in('notion_page_id', batch);
+
+      if (deleteError) {
+        errors.push(`刪除同步失敗（${batch.length} 筆）: ${deleteError.message}`);
+      } else {
+        deleted += batch.length;
+      }
+    }
+
     const elapsed = Date.now() - startTime;
 
-    console.log(`[Notion Sync] 完成：新增 ${created}，更新 ${updated}，略過 ${skipped}，耗時 ${elapsed}ms`);
+    console.log(
+      `[Notion Sync] 完成：新增 ${created}，更新 ${updated}，刪除 ${deleted}，略過 ${skipped}，耗時 ${elapsed}ms`
+    );
 
     return NextResponse.json({
       success: true,
@@ -182,6 +214,7 @@ async function runSync(): Promise<NextResponse> {
         total: notionTrips.length,
         created,
         updated,
+        deleted,
         skipped,
         errors: errors.length,
         elapsedMs: elapsed,

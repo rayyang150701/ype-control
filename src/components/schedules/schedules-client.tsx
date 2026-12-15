@@ -212,11 +212,11 @@ export function SchedulesClient({
       const data = await res.json();
 
       if (data.success) {
-        const { created, updated, errors: errCount } = data.stats;
+        const { created, updated, deleted = 0, errors: errCount } = data.stats;
         setLastNotionSync(new Date().toLocaleTimeString('zh-TW'));
         toast({
           title: '✅ Notion 同步完成',
-          description: `新增 ${created} 筆，更新 ${updated} 筆${errCount > 0 ? `，${errCount} 筆錯誤` : ''}`,
+          description: `新增 ${created} 筆，更新 ${updated} 筆，刪除 ${deleted} 筆${errCount > 0 ? `，${errCount} 筆錯誤` : ''}`,
         });
         await reloadData();
       } else {
@@ -256,8 +256,11 @@ export function SchedulesClient({
 
           if (isMounted && data.success) {
             setLastNotionSync(new Date().toLocaleTimeString('zh-TW'));
-            // 若 Notion 有任何更新或新增，靜默更新行程清單
-            if (data.stats && (data.stats.created > 0 || data.stats.updated > 0)) {
+            // 若 Notion 有任何新增、更新或刪除，靜默更新行程清單
+            if (
+              data.stats &&
+              (data.stats.created > 0 || data.stats.updated > 0 || data.stats.deleted > 0)
+            ) {
               const tripsData = await getBusinessTrips();
               if (isMounted) {
                 setTrips(tripsData);
