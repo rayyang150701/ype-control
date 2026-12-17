@@ -25,6 +25,11 @@ export function canUseContracts(role: AccessRole, email?: string | null): boolea
   return role !== 'guest' && CONTRACTS_EXTRA_EMAILS.includes(norm(email));
 }
 
+/** 常用工具（完工單／出貨單）：開放給內部團隊角色（管理者、PM、各部門）；客戶與訪客看不到 */
+export function canUseCommonTools(role: AccessRole): boolean {
+  return role === 'admin' || role === 'management' || role === 'execution';
+}
+
 export function canUsePmTracker(role: AccessRole): boolean {
   return role === 'admin';
 }

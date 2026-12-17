@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { CurrentUser, UserRole } from '@/types';
 import { syncCurrentUser, logoutSession } from '@/lib/actions';
-import { canUseContracts, canUsePmTracker, canViewProjectReview, isTpmAdminRole, showsLockedTab, type AccountScope } from '@/lib/module-access';
+import { canUseCommonTools, canUseContracts, canUsePmTracker, canViewProjectReview, isTpmAdminRole, showsLockedTab, type AccountScope } from '@/lib/module-access';
 
 // 五大標準角色定義（符合權限管制表）
 export type NormalizedRole = 'admin' | 'management' | 'execution' | 'monitor' | 'guest';
@@ -30,7 +30,8 @@ export interface RolePermissions {
    */
   feedback: ModulePermission;
   pmTracker: ModulePermission;    // PM Tracker（僅管理者，見 src/lib/module-access.ts）
-  contracts: ModulePermission;    // 合約生成工具（僅管理者與指定帳號，見 src/lib/module-access.ts）
+  contracts: ModulePermission;    // 合約生成工具（位於常用工具內，僅管理者與指定帳號）
+  commonTools: ModulePermission;  // 常用工具（完工單／出貨單，開放給內部角色）
   /** 沒權限的頁籤是否以灰色顯示（億威內部才顯示灰色版，客戶完全看不到） */
   showLockedTabs: boolean;
 }
@@ -95,18 +96,20 @@ export const TPM_ADMIN_INFO: RoleInfo = {
 export function getRolePermissions(role: NormalizedRole, email?: string | null): RolePermissions {
   const base = baseRolePermissions(role);
   const contracts = canUseContracts(role, email);
+  const commonTools = canUseCommonTools(role);
   const pmTracker = canUsePmTracker(role);
   const review = canViewProjectReview(role);
   return {
     ...base,
     contracts: { canView: contracts, canManage: contracts },
+    commonTools: { canView: commonTools, canManage: commonTools },
     pmTracker: { canView: pmTracker, canManage: pmTracker },
     projectReview: { canView: review, canManage: review && base.projectReview.canManage },
     showLockedTabs: showsLockedTab(role),
   };
 }
 
-type BasePermissions = Omit<RolePermissions, 'showLockedTabs'>;
+type BasePermissions = Omit<RolePermissions, 'showLockedTabs' | 'commonTools'>;
 
 function baseRolePermissions(role: NormalizedRole): BasePermissions {
   switch (role) {

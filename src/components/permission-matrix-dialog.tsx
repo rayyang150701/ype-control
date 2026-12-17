@@ -102,13 +102,24 @@ export function PermissionMatrixDialog({ isOpen, setIsOpen }: PermissionMatrixDi
       },
     },
     {
-      category: '合約生成工具',
-      note: `簽呈轉合約與驗收單 Word 草稿（原「合約草稿」）。目前僅開放管理者與 ${CONTRACTS_EXTRA_EMAILS.join('、')}`,
+      category: '常用工具（完工單／出貨單）',
+      note: '輸入欄位即時預覽並下載 Word 完工單與出貨單（僅開放內部角色）',
       permissions: {
         guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
         monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
-        execution: { type: 'none', text: '無法使用\n(灰色icon)' },
-        management: { type: 'partial', text: '指定帳號完全管理\n其他人灰色icon' },
+        execution: { type: 'manage', text: '完全管理' },
+        management: { type: 'manage', text: '完全管理' },
+        admin: { type: 'manage', text: '完全管理' },
+      },
+    },
+    {
+      category: '常用工具 › 合約生成工具',
+      note: `位於「常用工具」內，簽呈轉合約與驗收單 Word 草稿。目前僅開放管理者與 ${CONTRACTS_EXTRA_EMAILS.join('、')}`,
+      permissions: {
+        guest: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        monitor: { type: 'none', text: '無法檢視、編輯\n(看不到icon)' },
+        execution: { type: 'none', text: '無法使用\n(灰色鎖定)' },
+        management: { type: 'partial', text: '指定帳號完全管理\n其他人灰色鎖定' },
         admin: { type: 'manage', text: '完全管理' },
       },
     },

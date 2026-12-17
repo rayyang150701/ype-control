@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { canUseContracts, canUsePmTracker, canViewProjectReview, isAdminAccount, showsLockedTab } from './module-access';
+import { canUseCommonTools, canUseContracts, canUsePmTracker, canViewProjectReview, isAdminAccount, showsLockedTab } from './module-access';
 
 describe('頁籤開放對象（2026-12-01）', () => {
+  it('常用工具（完工單／出貨單）：內部角色可用，客戶與訪客不可用', () => {
+    expect(canUseCommonTools('admin')).toBe(true);
+    expect(canUseCommonTools('management')).toBe(true);
+    expect(canUseCommonTools('execution')).toBe(true);
+    expect(canUseCommonTools('monitor')).toBe(false);
+    expect(canUseCommonTools('guest')).toBe(false);
+  });
   it('合約生成工具：admin 與指定帳號', () => {
     expect(canUseContracts('admin', 'x@emmt.com.tw')).toBe(true);
     expect(canUseContracts('management', 'WinonaLin@emmt.com.tw')).toBe(true);
