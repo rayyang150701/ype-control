@@ -402,11 +402,13 @@ export function Header() {
             <NavTab href="/feedback" active={pathname.startsWith('/feedback')} label="💬 MA回饋" />
           )}
 
-          {/* 5. 合約生成工具（原合約草稿）- 僅管理者與指定帳號（src/lib/module-access.ts）；億威內部沒權限顯示灰色 */}
-          {permissions.contracts.canView ? (
-            <NavTab href="/contracts" active={pathname.startsWith('/contracts')} label="📝 合約生成工具" />
-          ) : (
-            permissions.showLockedTabs && <LockedTab label="📝 合約生成工具" />
+          {/* 5. 常用工具（內含：合約生成工具、完工單工具、出貨單工具）- 內部團隊開放；客戶看不到 */}
+          {(permissions.commonTools.canView || permissions.contracts.canView) && (
+            <NavTab
+              href="/tools"
+              active={pathname.startsWith('/tools') || pathname.startsWith('/contracts')}
+              label="🧰 常用工具"
+            />
           )}
 
           {/* 6. PM Tracker (EMMT 專案協作與 KPI) - 目前僅管理者；億威內部沒權限顯示灰色 */}
@@ -438,8 +440,8 @@ export function Header() {
             ? (isTpmAdmin ? '🛡️ 燁輝帳號管理：新增、編輯、重設密碼與刪除燁輝帳號' : '👥 成員管理：維護系統使用者、所屬客戶與部門')
             : pathname.startsWith('/schedules')
             ? '📅 專案行程：跨廠調校、會議與國定假日行事曆'
-            : pathname.startsWith('/contracts')
-            ? '📝 合約生成工具：上傳簽呈，一鍵產出合約與驗收單 Word 草稿'
+            : pathname.startsWith('/tools') || pathname.startsWith('/contracts')
+            ? '🧰 常用工具：合約生成工具、完工單工具與出貨單工具，填寫欄位一鍵產出 Word 下載'
             : pathname.startsWith('/project-review')
             ? '🗓️ 專案檢討：計畫排程、實際進度、各階段延遲天數、F/A 延誤原因、C/A 對策，與開案版本／上次檢討比較'
             : pathname.startsWith('/feedback')

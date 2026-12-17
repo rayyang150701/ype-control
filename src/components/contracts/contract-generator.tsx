@@ -40,7 +40,7 @@ async function saveFile(url: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-export function ContractGenerator() {
+export function ContractGenerator({ embedded = false }: { embedded?: boolean } = {}) {
   const { permissions, isLoaded } = useAdmin();
   const { toast } = useToast();
   const [file, setFile] = useState<File | null>(null);
@@ -75,9 +75,9 @@ export function ContractGenerator() {
   const s = result?.summary;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
+    <div className={embedded ? 'max-w-4xl space-y-6' : 'mx-auto max-w-4xl space-y-6 p-4 sm:p-6'}>
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">📝 合約生成工具</h1>
+        <h2 className="text-xl font-bold text-slate-800">📝 合約生成工具</h2>
         <p className="mt-1 text-sm text-slate-500">
           上傳簽呈，AI 依制式合約範本產出「買賣合約書」（附件一報價單、附件二硬體驗收表、附件三軟體／功能驗收表）與兩份驗收單 Word 草稿，細節請 PM 在 Word 裡確認修改。
         </p>
