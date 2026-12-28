@@ -42,6 +42,7 @@ function nextMonth(d: DateStr): DateStr {
  */
 export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links }: Props) {
   const [scale, setScale] = useState<TimeScale>('month');
+  const [baselineOnly, setBaselineOnly] = useState(false);
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
   useEffect(() => {
@@ -76,6 +77,12 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     [rows, base, lastReview],
   );
 
+  const hasBaselineData = useMemo(
+    () => allItems.some(({ cmp }) => !!(cmp?.start && cmp?.finish)),
+    [allItems],
+  );
+  const onlyBase = baselineOnly && hasBaselineData;
+
   const visibleRows = useMemo(
     () => filterVisibleGanttRows(rows, collapsedUids),
     [rows, collapsedUids],
@@ -83,13 +90,19 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
 
   const items = useMemo(() => {
     const visibleSet = new Set(visibleRows.map((r) => r.task.id));
-    return allItems.filter(({ r }) => visibleSet.has(r.task.id));
-  }, [allItems, visibleRows]);
+    return allItems.filter(({ r, cmp }) => {
+      if (!visibleSet.has(r.task.id)) return false;
+      if (onlyBase && (!cmp?.start || !cmp?.finish)) return false;
+      return true;
+    });
+  }, [allItems, visibleRows, onlyBase]);
 
   const range = useMemo(() => {
-    const ds = allItems.flatMap(({ r, cmp }) => [r.current.start, r.current.finish, cmp?.start, cmp?.finish]);
-    const lo = minDate(...ds, today);
-    const hi = maxDate(...ds, today);
+    const ds = onlyBase
+      ? allItems.flatMap(({ cmp }) => [cmp?.start, cmp?.finish])
+      : allItems.flatMap(({ r, cmp }) => [r.current.start, r.current.finish, cmp?.start, cmp?.finish]);
+    const lo = onlyBase ? minDate(...ds) : minDate(...ds, today);
+    const hi = onlyBase ? maxDate(...ds) : maxDate(...ds, today);
     if (!lo || !hi) return null;
     const start = monthStart(lo);
     const end = addDays(nextMonth(hi), -1);
@@ -97,7 +110,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     const months: DateStr[] = [];
     for (let m = start; m <= end; m = nextMonth(m)) months.push(m);
     return { start, end, total, months };
-  }, [allItems, today]);
+  }, [allItems, today, onlyBase]);
 
   // 量測每一列的位置與時間軸寬度（畫相依線用）
   useLayoutEffect(() => {
@@ -129,7 +142,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLinks, linksKey, visibleKey, collapsedUids, scale]);
+  }, [showLinks, linksKey, visibleKey, collapsedUids, scale, onlyBase]);
 
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
@@ -172,57 +185,69 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     const every = range.months.length > 30 ? 3 : range.months.length > 18 ? 2 : 1;
     return i % every === 0 ? m.slice(2, 7).replace('-', '/') : null;
   };
+  const showTodayLine = !onlyBase || (today >= range.start && today <= range.end);
   const todayLeft = `${pos(today)}%`;
   const baseLabel = base === 'baseline' ? '開案版本' : '上次檢討';
 
   const linkSegs: Seg[] = [];
   if (showLinks && links?.length && geo && geo.width > 0) {
-    const byUid = new Map(items.map(({ r }) => [r.task.uid, r]));
+    const byUid = new Map(items.map((item) => [item.r.task.uid, item]));
     const px = (d: DateStr) => (pos(d) / 100) * geo.width;
     const pxEnd = (d: DateStr) => (pos(addDays(d, 1)) / 100) * geo.width;
     const yOf = (r: TaskRow) => {
       const g = geo.rows.get(r.task.uid);
-      return g ? g.top + g.h * (r.depth === 1 ? 0.48 : 0.44) + (r.depth === 1 ? 4 : 6) : null;
+      if (!g) return null;
+      return onlyBase ? g.top + g.h * 0.5 : g.top + g.h * (r.depth === 1 ? 0.48 : 0.44) + (r.depth === 1 ? 4 : 6);
     };
     for (const l of links) {
-      const p = byUid.get(l.predId);
-      const q = byUid.get(l.succId);
-      if (!p || !q || !p.current.start || !p.current.finish || !q.current.start || !q.current.finish) continue;
-      const y1 = yOf(p);
-      const y2 = yOf(q);
+      const pi = byUid.get(l.predId);
+      const qi = byUid.get(l.succId);
+      if (!pi || !qi) continue;
+      const pSpan = onlyBase ? pi.cmp : pi.r.current;
+      const qSpan = onlyBase ? qi.cmp : qi.r.current;
+      if (!pSpan?.start || !pSpan?.finish || !qSpan?.start || !qSpan?.finish) continue;
+      const y1 = yOf(pi.r);
+      const y2 = yOf(qi.r);
       if (y1 === null || y2 === null) continue;
       const fromEnd = l.type === 'FS' || l.type === 'FF';
       const toEnd = l.type === 'FF' || l.type === 'SF';
-      const x1 = fromEnd ? pxEnd(p.current.finish) : px(p.current.start);
-      const x2 = toEnd ? pxEnd(q.current.finish) : px(q.current.start);
+      const x1 = fromEnd ? pxEnd(pSpan.finish) : px(pSpan.start);
+      const x2 = toEnd ? pxEnd(qSpan.finish) : px(qSpan.start);
       const out = fromEnd ? 6 : -6; // 先往外走一小段
       const into = toEnd ? 6 : -6; // 從外側接近
       const xa = x1 + out;
       const xb = x2 + into;
-      const midY = y2 > y1 ? y2 - geo.rows.get(q.task.uid)!.h * 0.45 : y2 + geo.rows.get(q.task.uid)!.h * 0.45;
+      const midY = y2 > y1 ? y2 - geo.rows.get(qi.r.task.uid)!.h * 0.45 : y2 + geo.rows.get(qi.r.task.uid)!.h * 0.45;
       const d =
         (fromEnd && !toEnd && xb >= xa) || (!fromEnd && !toEnd && xb <= xa) || (toEnd && fromEnd && xb >= xa)
           ? `M${x1},${y1} H${xa} V${y2} H${x2}`
           : `M${x1},${y1} H${xa} V${midY} H${xb} V${y2} H${x2}`;
-      linkSegs.push({ d, red: q.pushedDays > 0 || q.autoShifted, ax: x2, ay: y2, dir: toEnd ? -1 : 1 });
+      linkSegs.push({ d, red: !onlyBase && (qi.r.pushedDays > 0 || qi.r.autoShifted), ax: x2, ay: y2, dir: toEnd ? -1 : 1 });
     }
   }
 
   return (
     <div className="review-print-color">
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-slate-800 print:mb-1 print:gap-x-3 print:text-[10px]">
-        <span className="flex items-center gap-1.5"><span className="inline-block h-1 w-6 rounded bg-slate-400" />{baseLabel}</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-blue-500" />目前（進行中／預估）</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-emerald-500" />已完成</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-red-500" />{base === 'baseline' ? '自身延誤（需寫 F/A）' : '延誤段'}</span>
-        {base === 'baseline' && (
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-6 rounded-sm bg-orange-400" />
-            <span className="inline-block w-5 border-t-2 border-dashed border-orange-400" />
-            被前置任務推遲
-          </span>
+        <span className="flex items-center gap-1.5">
+          <span className={`inline-block w-6 rounded ${onlyBase ? 'h-2.5 bg-slate-500' : 'h-1 bg-slate-400'}`} />
+          {baseLabel}
+        </span>
+        {!onlyBase && (
+          <>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-blue-500" />目前（進行中／預估）</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-emerald-500" />已完成</span>
+            <span className="flex items-center gap-1.5"><span className="inline-block h-2.5 w-6 rounded-sm bg-red-500" />{base === 'baseline' ? '自身延誤（需寫 F/A）' : '延誤段'}</span>
+            {base === 'baseline' && (
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-6 rounded-sm bg-orange-400" />
+                <span className="inline-block w-5 border-t-2 border-dashed border-orange-400" />
+                被前置任務推遲
+              </span>
+            )}
+          </>
         )}
-        <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-red-600" />今天 {fmtDate(today)}</span>
+        {showTodayLine && <span className="flex items-center gap-1.5"><span className="inline-block h-3 w-0.5 bg-red-600" />今天 {fmtDate(today)}</span>}
         {links && links.length > 0 && (
           <button
             type="button"
@@ -257,38 +282,57 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             </button>
           ))}
         </div>
-        {hasCollapsible && (
-          <div className="ml-auto flex items-center gap-1.5 print:hidden">
-            <button
-              type="button"
-              onClick={expandAll}
-              disabled={allExpanded}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronsUpDown className="h-3.5 w-3.5" />
-              階段全部展開
-            </button>
-            {hasLevel2Collapse && (
+        {(hasCollapsible || hasBaselineData) && (
+          <div className="ml-auto flex flex-wrap items-center gap-1.5 print:hidden">
+            {hasBaselineData && (
               <button
                 type="button"
-                onClick={collapseToLevel2}
-                disabled={atLevel2Only}
-                title="保留第 1、2 階（1.1、1.2、1.3…），收合更深子任務"
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                onClick={() => setBaselineOnly((v) => !v)}
+                aria-pressed={onlyBase}
+                title={`切換只顯示${baseLabel}（時間軸自動縮回${baseLabel}期程，方便截圖對照）`}
+                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold transition ${
+                  onlyBase
+                    ? 'border-slate-800 bg-slate-800 text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                }`}
               >
-                <ListTree className="h-3.5 w-3.5" />
-                縮至第二階
+                {onlyBase ? `✓ 僅顯示${baseLabel}` : `僅顯示${baseLabel}`}
               </button>
             )}
-            <button
-              type="button"
-              onClick={collapseAll}
-              disabled={allCollapsed}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ChevronsDownUp className="h-3.5 w-3.5" />
-              階段全部縮起
-            </button>
+            {hasCollapsible && (
+              <>
+                <button
+                  type="button"
+                  onClick={expandAll}
+                  disabled={allExpanded}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                  階段全部展開
+                </button>
+                {hasLevel2Collapse && (
+                  <button
+                    type="button"
+                    onClick={collapseToLevel2}
+                    disabled={atLevel2Only}
+                    title="保留第 1、2 階（1.1、1.2、1.3…），收合更深子任務"
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ListTree className="h-3.5 w-3.5" />
+                    縮至第二階
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={collapseAll}
+                  disabled={allCollapsed}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                  階段全部縮起
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -375,65 +419,81 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                       {r.task.name}
                     </span>
                   )}
-                  <span
-                    className={`shrink-0 text-xs font-bold tabular-nums print:text-[9px] ${
-                      r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
-                    }`}
-                    title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
-                  >
-                    {r.progress}%
-                  </span>
-                  {delay !== null && delay !== 0 && (
-                    <span
-                      className={`shrink-0 text-xs font-extrabold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
-                      title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
-                    >
-                      {delay > 0 ? `+${delay}` : delay}
-                      {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
-                    </span>
+                  {!onlyBase && (
+                    <>
+                      <span
+                        className={`shrink-0 text-xs font-bold tabular-nums print:text-[9px] ${
+                          r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
+                        }`}
+                        title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
+                      >
+                        {r.progress}%
+                      </span>
+                      {delay !== null && delay !== 0 && (
+                        <span
+                          className={`shrink-0 text-xs font-extrabold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
+                          title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
+                        >
+                          {delay > 0 ? `+${delay}` : delay}
+                          {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
+                        </span>
+                      )}
+                    </>
                   )}
                 </div>
                 <div className="relative h-9 flex-1 print:h-[18px]">
-                  {cmp?.start && cmp.finish && (
-                    <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '18%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
+                  {onlyBase ? (
+                    cmp?.start && cmp.finish && (
+                      <div
+                        className={`absolute top-1/2 -translate-y-1/2 rounded-sm ${isPhase ? 'h-2.5 bg-slate-700 print:h-1.5' : 'h-3 bg-slate-500 print:h-2'}`}
+                        style={span(cmp.start, cmp.finish)}
+                        title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`}
+                      />
+                    )
+                  ) : (
+                    <>
+                      {cmp?.start && cmp.finish && (
+                        <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '18%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
+                      )}
+                      {cur.start && cur.finish && (
+                        <div
+                          className={`absolute rounded-sm ${barColor} ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
+                          style={{ ...span(cur.start, cur.finish), top: isPhase ? '48%' : '44%' }}
+                          title={`目前：${fmtDate(cur.start)} – ${fmtDate(cur.finish)}`}
+                        />
+                      )}
+                      {split && gapStart && gapEnd && (
+                        <div
+                          className="absolute border-t-2 border-dashed border-orange-400"
+                          style={{ ...span(gapStart, gapEnd), top: 'calc(44% + 5px)', height: 0 }}
+                          title={`被前置任務推遲：${fmtDate(gapStart)} – ${fmtDate(gapEnd)}`}
+                        />
+                      )}
+                      {/* 有推遲空檔時，Bar 本身就是工作時間（維持原色）；與原定時段重疊時，超出原定的推遲段才塗橘色 */}
+                      {split && orangeEnd && !gapEnd && lateStart! <= orangeEnd && (
+                        <div
+                          className="absolute h-3 rounded-sm bg-orange-400 print:h-2"
+                          style={{ ...span(lateStart!, orangeEnd), top: '44%' }}
+                          title={`被前置任務推遲（${pushed} 天）`}
+                        />
+                      )}
+                      {split && redStart && redStart <= cur.finish! && (
+                        <div
+                          className="absolute h-3 rounded-sm bg-red-500 print:h-2"
+                          style={{ ...span(redStart, cur.finish!), top: '44%' }}
+                          title={`自身延誤 ${own} 天（需寫 F/A）：${fmtDate(redStart)} – ${fmtDate(cur.finish)}`}
+                        />
+                      )}
+                      {!split && late && lateStart && lateStart <= cur.finish! && (
+                        <div
+                          className={`absolute rounded-sm bg-red-500 ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
+                          style={{ ...span(lateStart, cur.finish!), top: isPhase ? '48%' : '44%' }}
+                          title={`延誤段：${fmtDate(lateStart)} – ${fmtDate(cur.finish)}`}
+                        />
+                      )}
+                    </>
                   )}
-                  {cur.start && cur.finish && (
-                    <div
-                      className={`absolute rounded-sm ${barColor} ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
-                      style={{ ...span(cur.start, cur.finish), top: isPhase ? '48%' : '44%' }}
-                      title={`目前：${fmtDate(cur.start)} – ${fmtDate(cur.finish)}`}
-                    />
-                  )}
-                  {split && gapStart && gapEnd && (
-                    <div
-                      className="absolute border-t-2 border-dashed border-orange-400"
-                      style={{ ...span(gapStart, gapEnd), top: 'calc(44% + 5px)', height: 0 }}
-                      title={`被前置任務推遲：${fmtDate(gapStart)} – ${fmtDate(gapEnd)}`}
-                    />
-                  )}
-                  {/* 有推遲空檔時，Bar 本身就是工作時間（維持原色）；與原定時段重疊時，超出原定的推遲段才塗橘色 */}
-                  {split && orangeEnd && !gapEnd && lateStart! <= orangeEnd && (
-                    <div
-                      className="absolute h-3 rounded-sm bg-orange-400 print:h-2"
-                      style={{ ...span(lateStart!, orangeEnd), top: '44%' }}
-                      title={`被前置任務推遲（${pushed} 天）`}
-                    />
-                  )}
-                  {split && redStart && redStart <= cur.finish! && (
-                    <div
-                      className="absolute h-3 rounded-sm bg-red-500 print:h-2"
-                      style={{ ...span(redStart, cur.finish!), top: '44%' }}
-                      title={`自身延誤 ${own} 天（需寫 F/A）：${fmtDate(redStart)} – ${fmtDate(cur.finish)}`}
-                    />
-                  )}
-                  {!split && late && lateStart && lateStart <= cur.finish! && (
-                    <div
-                      className={`absolute rounded-sm bg-red-500 ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
-                      style={{ ...span(lateStart, cur.finish!), top: isPhase ? '48%' : '44%' }}
-                      title={`延誤段：${fmtDate(lateStart)} – ${fmtDate(cur.finish)}`}
-                    />
-                  )}
-                  <div className="absolute top-0 h-full w-0.5 bg-red-600/80" style={{ left: todayLeft }} />
+                  {showTodayLine && <div className="absolute top-0 h-full w-0.5 bg-red-600/80" style={{ left: todayLeft }} />}
                 </div>
               </div>
             );
