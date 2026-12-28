@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updateTaskProgressAction } from '@/lib/review/actions';
 import { computeProjectReview, currentLinks, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
 import { diffDays, fmtDate } from '@/lib/review/dates';
@@ -12,12 +11,12 @@ import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/
 import type {
   DateStr,
   DelayReason,
-  DelayReasonCategory,
   DelayReasonInput,
   ProjectScheduleDataset,
   ReviewDataMode,
   TaskProgressInput,
 } from '@/lib/review/types';
+import { FaAllocationBar, FaDetailForm } from './fa-editor';
 import { ProjectTabs } from './project-tabs';
 import { ReviewGantt } from './review-gantt';
 import { BackLink, DelayBadge, ModeBanner, ReviewViewGate, inputCls, withDemo } from './shared';
@@ -448,14 +447,19 @@ function TaskProgressCard({
             </button>
           )}
         </div>
+        <FaAllocationBar items={reasons} targetDays={ownDelay} />
         <ul className="mt-1 space-y-1">
           {reasons.map((r) =>
             faEditing === r.id ? (
               <li key={r.id}>
-                <FaForm
+                <FaDetailForm
                   taskId={t.id}
+                  existingReasons={reasons}
                   initial={r}
-                  suggestDays={ownDelay > 0 ? Math.max(0, ownDelay - (faTotal - r.days)) : undefined}
+                  baselineFinish={row.baseline?.finish}
+                  actualStart={t.actualStart}
+                  currentFinish={row.current.finish}
+                  ownDelayDays={ownDelay}
                   busy={busy}
                   onCancel={() => setFaEditing(null)}
                   onSubmit={(input) => onSaveFa(r.id, input)}
@@ -491,8 +495,13 @@ function TaskProgressCard({
         </ul>
         {faEditing === 'new' && (
           <div className="mt-1">
-            <FaForm
+            <FaDetailForm
               taskId={t.id}
+              existingReasons={reasons}
+              baselineFinish={row.baseline?.finish}
+              actualStart={t.actualStart}
+              currentFinish={row.current.finish}
+              ownDelayDays={ownDelay}
               busy={busy}
               defaultDays={delay && delay - row.pushedDays > faTotal ? delay - row.pushedDays - faTotal : 0}
               hint={
@@ -505,88 +514,19 @@ function TaskProgressCard({
               }
               onCancel={() => setFaEditing(null)}
               onSubmit={(input) => onSaveFa(null, input)}
+              onDeductExisting={(existing, newDays) =>
+                onSaveFa(existing.id, {
+                  taskId: existing.taskId,
+                  category: existing.category,
+                  description: existing.description,
+                  days: newDays,
+                })
+              }
             />
           </div>
         )}
       </div>
     </div>
-  );
-}
-
-function FaForm({
-  taskId,
-  initial,
-  defaultDays = 0,
-  suggestDays,
-  hint,
-  busy,
-  onCancel,
-  onSubmit,
-}: {
-  taskId: string;
-  initial?: DelayReason;
-  defaultDays?: number;
-  /** 編輯時建議的天數（依目前延誤自動計算） */
-  suggestDays?: number;
-  hint?: React.ReactNode;
-  busy: boolean;
-  onCancel: () => void;
-  onSubmit: (input: DelayReasonInput) => Promise<boolean>;
-}) {
-  const [category, setCategory] = useState<DelayReasonCategory>(initial?.category ?? DELAY_REASON_CATEGORIES[0]);
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [days, setDays] = useState(String(initial?.days ?? defaultDays));
-  return (
-    <form
-      className="space-y-2 rounded-md border border-blue-200 bg-blue-50/40 p-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const ok = await onSubmit({ taskId, category, description, days: Math.round(Number(days) || 0) });
-        if (ok) onCancel();
-      }}
-    >
-      {hint}
-      <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-        <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as DelayReasonCategory)} aria-label="分類">
-          {DELAY_REASON_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <input
-          className={inputCls}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          value={days}
-          onChange={(e) => setDays(e.target.value)}
-          aria-label="天數"
-          placeholder="天數"
-        />
-      </div>
-      {suggestDays !== undefined && String(suggestDays) !== days && (
-        <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setDays(String(suggestDays))}>
-          帶入目前延誤：{suggestDays} 天
-        </button>
-      )}
-      <input
-        className={inputCls}
-        placeholder="原因說明（例：等待客戶產線停線排程）"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        maxLength={500}
-        required
-      />
-      <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          取消
-        </Button>
-        <Button type="submit" size="sm" disabled={busy}>
-          {initial ? '儲存' : '新增'}
-        </Button>
-      </div>
-    </form>
   );
 }
 

@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { AlertTriangle, ListTodo, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import type { CompareBase, PhaseView, TaskRow } from '@/lib/review/calc';
 import { FA_COVERS, signed } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
@@ -13,9 +12,9 @@ import {
   type CorrectiveActionInput,
   type CorrectiveActionStatus,
   type DelayReason,
-  type DelayReasonCategory,
   type DelayReasonInput,
 } from '@/lib/review/types';
+import { FaAllocationBar, FaDetailForm } from './fa-editor';
 import { DelayBadge, inputCls } from './shared';
 
 interface Props {
@@ -152,15 +151,6 @@ function FaRowButtons({ busy, label, onEdit, onDelete }: { busy: boolean; label:
   );
 }
 
-/** 預設任務：延誤最多且尚未完成 → 最後一個延誤的任務 → 第一個任務（階段沒有子任務時就是階段本身） */
-function defaultFaTaskId(faTasks: TaskRow[]): string {
-  const late = faTasks.filter((r) => (r.delayDays ?? 0) > 0);
-  const openLate = late.filter((r) => !r.done).sort((a, b) => (b.delayDays ?? 0) - (a.delayDays ?? 0))[0];
-  return (openLate ?? late[late.length - 1] ?? faTasks[0])?.task.id ?? '';
-}
-
-/** 階段卡上的 F/A 表單：和實際進度頁存的是同一筆資料（同一個 server action、同一套檢查） */
-
 /** F/A 表單上方的提示：被推遲的天數不用填，只說明自身延誤 */
 function OwnDelayHint({ pushedDays, pushedBy, ownDays }: { pushedDays: number; pushedBy: string | null; ownDays: number }) {
   if (pushedDays <= 0) return null;
@@ -169,88 +159,6 @@ function OwnDelayHint({ pushedDays, pushedBy, ownDays }: { pushedDays: number; p
       只需說明<b>自身延誤 {ownDays} 天</b>；被{pushedBy ? `「${pushedBy}」` : '前面任務'}推遲的 {pushedDays} 天不用填 F/A。
       被推遲之後為了配合現場（例如等待停線排程）多等的時間屬於自身延誤，請照實填寫。
     </p>
-  );
-}
-
-function PhaseFaForm({
-  initial,
-  faTasks,
-  defaultDays = 0,
-  hint,
-  busy,
-  onCancel,
-  onSubmit,
-}: {
-  initial?: DelayReason;
-  faTasks: TaskRow[];
-  defaultDays?: number;
-  hint?: React.ReactNode;
-  busy: boolean;
-  onCancel: () => void;
-  onSubmit: (input: DelayReasonInput) => Promise<boolean>;
-}) {
-  const [taskId, setTaskId] = useState(initial?.taskId ?? defaultFaTaskId(faTasks));
-  const [category, setCategory] = useState<DelayReasonCategory>(initial?.category ?? DELAY_REASON_CATEGORIES[0]);
-  const [description, setDescription] = useState(initial?.description ?? '');
-  const [days, setDays] = useState(String(initial?.days ?? defaultDays));
-  return (
-    <form
-      className="space-y-2 rounded-md border border-blue-200 bg-blue-50/40 p-2 print:hidden"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const ok = await onSubmit({ taskId, category, description, days: Math.round(Number(days) || 0) });
-        if (ok) onCancel();
-      }}
-    >
-      {hint}
-      {faTasks.length > 1 && (
-        <select className={inputCls} value={taskId} onChange={(e) => setTaskId(e.target.value)} aria-label="延誤的任務">
-          {faTasks.map((r) => (
-            <option key={r.task.id} value={r.task.id}>
-              {r.task.wbs} {r.task.name}
-              {(r.delayDays ?? 0) > 0 ? `（延誤 ${r.delayDays} 天）` : ''}
-              {r.done ? '・已完成' : ''}
-            </option>
-          ))}
-        </select>
-      )}
-      <div className="grid grid-cols-[1fr_5.5rem] gap-2">
-        <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as DelayReasonCategory)} aria-label="分類">
-          {DELAY_REASON_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <input
-          className={inputCls}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          value={days}
-          onChange={(e) => setDays(e.target.value)}
-          aria-label="天數"
-          placeholder="天數"
-        />
-      </div>
-      <input
-        className={inputCls}
-        placeholder="原因說明（例：等待客戶產線停線排程）"
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
-        maxLength={500}
-        required
-        aria-label="原因說明"
-      />
-      <div className="flex justify-end gap-2">
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          取消
-        </Button>
-        <Button type="submit" size="sm" disabled={busy || !taskId}>
-          {initial ? '儲存' : '新增 F/A'}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -319,6 +227,7 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
             )}
           </span>
         </div>
+        <FaAllocationBar items={fa.filter((g) => !g.parallel)} targetDays={ownDelayDays ?? 0} />
         {fa.length === 0 && !faAdding ? (
           <p className="text-xs text-slate-400">（無）</p>
         ) : (
@@ -330,10 +239,12 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
               if (single && faEditingId === single.id) {
                 return (
                   <li key={g.key}>
-                    <PhaseFaForm
+                    <FaDetailForm
                       hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
                       initial={single}
                       faTasks={faTasks}
+                      existingReasons={fa.flatMap((x) => x.reasons)}
+                      ownDelayDays={ownDelayDays ?? 0}
                       busy={busy}
                       onCancel={() => setFaEditingId(null)}
                       onSubmit={(input) => onSaveFa(single.id, input)}
@@ -376,10 +287,12 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
                       {g.reasons.map((r) =>
                         faEditingId === r.id ? (
                           <li key={r.id}>
-                            <PhaseFaForm
+                            <FaDetailForm
                               hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
                               initial={r}
                               faTasks={faTasks}
+                              existingReasons={fa.flatMap((x) => x.reasons)}
+                              ownDelayDays={ownDelayDays ?? 0}
                               busy={busy}
                               onCancel={() => setFaEditingId(null)}
                               onSubmit={(input) => onSaveFa(r.id, input)}
@@ -411,13 +324,23 @@ export function PhaseCard({ phase, base, canEdit, busy, onSaveCa, onDeleteCa, on
         )}
         {faAdding && (
           <div className="mt-2">
-            <PhaseFaForm
+            <FaDetailForm
               hint={<OwnDelayHint pushedDays={pushedDays} pushedBy={pushedBy} ownDays={ownDelayDays ?? 0} />}
               faTasks={faTasks}
+              existingReasons={fa.flatMap((x) => x.reasons)}
+              ownDelayDays={ownDelayDays ?? 0}
               busy={busy}
               defaultDays={unexplainedDays !== null && unexplainedDays > 0 ? unexplainedDays : 0}
               onCancel={() => setFaAdding(false)}
               onSubmit={(input) => onSaveFa(null, input)}
+              onDeductExisting={(existing, newDays) =>
+                onSaveFa(existing.id, {
+                  taskId: existing.taskId,
+                  category: existing.category,
+                  description: existing.description,
+                  days: newDays,
+                })
+              }
             />
           </div>
         )}
