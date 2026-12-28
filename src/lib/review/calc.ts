@@ -33,6 +33,7 @@ import type {
 import type { CalendarInput } from '@/lib/schedule-engine';
 import { DEFAULT_TAIWAN_HOLIDAYS } from '@/lib/calendar-helper';
 import { diffDays, maxDate, minDate } from './dates';
+import { sortFaByStartDate } from './fa-breakdown';
 import { calendarFromHolidays } from './plan-engine';
 import { rescheduleCurrent, type RescheduleStatus } from './reschedule';
 
@@ -312,7 +313,7 @@ function groupFa(reasons: DelayReason[], taskName: (id: string) => string): Phas
       if (tn && !g.taskNames.includes(tn)) g.taskNames.push(tn);
     }
   }
-  return Array.from(map.values()).sort((a, b) => b.days - a.days);
+  return sortFaByStartDate(Array.from(map.values()), (a, b) => b.days - a.days);
 }
 
 /**

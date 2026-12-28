@@ -8,6 +8,7 @@ import { deleteDelayReasonAction, renameTaskAction, saveDelayReasonAction, updat
 import { computeProjectReview, currentLinks, needsAttentionThisWeek, type TaskRow } from '@/lib/review/calc';
 import { diffDays, fmtDate } from '@/lib/review/dates';
 import { demoDeleteFa, demoRenameTask, demoSaveFa, demoUpdateProgress } from '@/lib/review/demo-mutations';
+import { sortFaByStartDate } from '@/lib/review/fa-breakdown';
 import type {
   DateStr,
   DelayReason,
@@ -288,7 +289,8 @@ function TaskProgressCard({
     actualFinish !== (t.actualFinish ?? '') ||
     forecastFinish !== (t.forecastFinish ?? '') ||
     Number(percent) !== t.percent;
-  const faTotal = reasons.reduce((s, r) => s + r.days, 0);
+  const sortedReasons = useMemo(() => sortFaByStartDate(reasons), [reasons]);
+  const faTotal = sortedReasons.reduce((s, r) => s + r.days, 0);
   const delay = row.delayDays;
   /** 需要用 F/A 說明的自身延誤天數（被前面任務推遲的不算） */
   const ownDelay = delay !== null ? Math.max(0, delay - row.pushedDays) : 0;
@@ -447,9 +449,9 @@ function TaskProgressCard({
             </button>
           )}
         </div>
-        <FaAllocationBar items={reasons} targetDays={ownDelay} />
+        <FaAllocationBar items={sortedReasons} targetDays={ownDelay} />
         <ul className="mt-1 space-y-1">
-          {reasons.map((r) =>
+          {sortedReasons.map((r) =>
             faEditing === r.id ? (
               <li key={r.id}>
                 <FaDetailForm
