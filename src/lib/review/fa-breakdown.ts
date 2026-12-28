@@ -119,3 +119,36 @@ export function computeFaCategoryBreakdown(
     slices,
   };
 }
+
+/**
+ * 比較兩筆 F/A 的顯示順序：
+ * - 有 `[YYYY/MM/DD~YYYY/MM/DD]` 區間前綴者排前面，並依起始日期由早到晚排序（起始相同則比結束日）
+ * - 都沒有日期前綴者回傳 0，交由呼叫端的 fallback 順序決定
+ */
+export function compareFaByStartDate(
+  a: { description: string },
+  b: { description: string },
+): number {
+  const pa = parseFaDateRange(a.description);
+  const pb = parseFaDateRange(b.description);
+  if (pa.start && pb.start) {
+    if (pa.start !== pb.start) return pa.start.localeCompare(pb.start);
+    if (pa.end && pb.end && pa.end !== pb.end) return pa.end.localeCompare(pb.end);
+    return 0;
+  }
+  if (pa.start) return -1;
+  if (pb.start) return 1;
+  return 0;
+}
+
+/** 依起始日期由早到晚排序（不修改原陣列；無日期者維持原順序或依 fallbackCompare） */
+export function sortFaByStartDate<T extends { description: string }>(
+  items: readonly T[],
+  fallbackCompare?: (a: T, b: T) => number,
+): T[] {
+  return [...items].sort((a, b) => {
+    const cmp = compareFaByStartDate(a, b);
+    if (cmp !== 0) return cmp;
+    return fallbackCompare ? fallbackCompare(a, b) : 0;
+  });
+}
