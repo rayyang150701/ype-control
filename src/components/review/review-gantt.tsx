@@ -182,7 +182,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     const pxEnd = (d: DateStr) => (pos(addDays(d, 1)) / 100) * geo.width;
     const yOf = (r: TaskRow) => {
       const g = geo.rows.get(r.task.uid);
-      return g ? g.top + g.h * 0.2 + (r.depth === 1 ? 4 : 6) : null;
+      return g ? g.top + g.h * (r.depth === 1 ? 0.48 : 0.44) + (r.depth === 1 ? 4 : 6) : null;
     };
     for (const l of links) {
       const p = byUid.get(l.predId);
@@ -395,19 +395,19 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 </div>
                 <div className="relative h-9 flex-1 print:h-[18px]">
                   {cmp?.start && cmp.finish && (
-                    <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '70%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
+                    <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '18%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
                   )}
                   {cur.start && cur.finish && (
                     <div
                       className={`absolute rounded-sm ${barColor} ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
-                      style={{ ...span(cur.start, cur.finish), top: isPhase ? '25%' : '20%' }}
+                      style={{ ...span(cur.start, cur.finish), top: isPhase ? '48%' : '44%' }}
                       title={`目前：${fmtDate(cur.start)} – ${fmtDate(cur.finish)}`}
                     />
                   )}
                   {split && gapStart && gapEnd && (
                     <div
                       className="absolute border-t-2 border-dashed border-orange-400"
-                      style={{ ...span(gapStart, gapEnd), top: 'calc(20% + 5px)', height: 0 }}
+                      style={{ ...span(gapStart, gapEnd), top: 'calc(44% + 5px)', height: 0 }}
                       title={`被前置任務推遲：${fmtDate(gapStart)} – ${fmtDate(gapEnd)}`}
                     />
                   )}
@@ -415,21 +415,21 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                   {split && orangeEnd && !gapEnd && lateStart! <= orangeEnd && (
                     <div
                       className="absolute h-3 rounded-sm bg-orange-400 print:h-2"
-                      style={{ ...span(lateStart!, orangeEnd), top: '20%' }}
+                      style={{ ...span(lateStart!, orangeEnd), top: '44%' }}
                       title={`被前置任務推遲（${pushed} 天）`}
                     />
                   )}
                   {split && redStart && redStart <= cur.finish! && (
                     <div
                       className="absolute h-3 rounded-sm bg-red-500 print:h-2"
-                      style={{ ...span(redStart, cur.finish!), top: '20%' }}
+                      style={{ ...span(redStart, cur.finish!), top: '44%' }}
                       title={`自身延誤 ${own} 天（需寫 F/A）：${fmtDate(redStart)} – ${fmtDate(cur.finish)}`}
                     />
                   )}
                   {!split && late && lateStart && lateStart <= cur.finish! && (
                     <div
                       className={`absolute rounded-sm bg-red-500 ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
-                      style={{ ...span(lateStart, cur.finish!), top: isPhase ? '25%' : '20%' }}
+                      style={{ ...span(lateStart, cur.finish!), top: isPhase ? '48%' : '44%' }}
                       title={`延誤段：${fmtDate(lateStart)} – ${fmtDate(cur.finish)}`}
                     />
                   )}
