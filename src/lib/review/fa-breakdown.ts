@@ -4,7 +4,7 @@
  * 區間資訊直接以 `[YYYY/MM/DD~YYYY/MM/DD]` 前綴存於 description 中，
  * 不需要更動資料庫結構，且在檢討頁、多專案總表、PDF 與歷史快照皆可直接閱讀。
  */
-import { diffDays, isDateStr, maxDate } from './dates';
+import { addDays, diffDays, isDateStr, maxDate } from './dates';
 import type { DateStr } from './types';
 
 const RANGE_PREFIX_RE =
@@ -46,6 +46,20 @@ export function calcRangeDays(start: string, end: string): number | null {
   const e = end.trim();
   if (!isDateStr(s) || !isDateStr(e)) return null;
   return diffDays(s, e);
+}
+
+/** 依起始日期與天數推算結束日期（start + days）；無效或天數為負回傳 null */
+export function calcEndDateFromDays(start: string, days: number): DateStr | null {
+  const s = start.trim();
+  if (!isDateStr(s) || !Number.isFinite(days) || days < 0) return null;
+  return addDays(s, Math.round(days));
+}
+
+/** 依結束日期與天數反推起始日期（end − days）；無效或天數為負回傳 null */
+export function calcStartDateFromDays(end: string, days: number): DateStr | null {
+  const e = end.trim();
+  if (!isDateStr(e) || !Number.isFinite(days) || days < 0) return null;
+  return addDays(e, -Math.round(days));
 }
 
 /** 從多筆既有的 F/A 說明中找出最晚的區間結束日（供下一段自動接續） */

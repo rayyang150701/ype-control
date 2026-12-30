@@ -7,7 +7,9 @@ import { DELAY_REASON_CATEGORIES } from '@/lib/phase-constants';
 import type { TaskRow } from '@/lib/review/calc';
 import { fmtDate } from '@/lib/review/dates';
 import {
+  calcEndDateFromDays,
   calcRangeDays,
+  calcStartDateFromDays,
   computeFaCategoryBreakdown,
   formatFaDescriptionWithRange,
   latestRangeEndDate,
@@ -159,6 +161,8 @@ export function FaDetailForm({
   const lastEnd = useMemo(() => latestRangeEndDate(otherReasons), [otherReasons]);
 
   const parsedInit = useMemo(() => parseFaDateRange(initial?.description ?? ''), [initial?.description]);
+  type DateCalcMode = 'days' | 'end' | 'start';
+  const [calcMode, setCalcMode] = useState<DateCalcMode>('days');
   const [category, setCategory] = useState<DelayReasonCategory>(initial?.category ?? DELAY_REASON_CATEGORIES[0]);
   const [startDate, setStartDate] = useState<string>(
     initial ? (parsedInit.start ?? '') : suggestNextStartDate(taskReasons, effBaselineFinish, effActualStart),
@@ -171,12 +175,57 @@ export function FaDetailForm({
   const rangeDays = useMemo(() => calcRangeDays(startDate, endDate), [startDate, endDate]);
   const rangeInvalid = rangeDays !== null && rangeDays < 0;
 
-  const applyDates = (nextStart: string, nextEnd: string) => {
+  const parseNonNegDays = (raw: string): number | null => {
+    if (raw.trim() === '') return null;
+    const n = Math.round(Number(raw));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+
+  const applyDates = (nextStart: string, nextEnd: string, mode: DateCalcMode = calcMode) => {
     setStartDate(nextStart);
     setEndDate(nextEnd);
-    const computed = calcRangeDays(nextStart, nextEnd);
-    if (computed !== null && computed >= 0) {
-      setDays(String(computed));
+    const dNum = parseNonNegDays(days);
+    if (mode === 'days') {
+      const computed = calcRangeDays(nextStart, nextEnd);
+      if (computed !== null && computed >= 0) setDays(String(computed));
+    } else if (mode === 'end') {
+      if (dNum !== null) {
+        const computedEnd = calcEndDateFromDays(nextStart, dNum);
+        if (computedEnd) setEndDate(computedEnd);
+      }
+    } else if (mode === 'start') {
+      if (dNum !== null) {
+        const computedStart = calcStartDateFromDays(nextEnd, dNum);
+        if (computedStart) setStartDate(computedStart);
+      }
+    }
+  };
+
+  const handleDaysChange = (nextDaysRaw: string) => {
+    setDays(nextDaysRaw);
+    const dNum = parseNonNegDays(nextDaysRaw);
+    if (dNum === null) return;
+    if (calcMode === 'end' && startDate) {
+      const computedEnd = calcEndDateFromDays(startDate, dNum);
+      if (computedEnd) setEndDate(computedEnd);
+    } else if (calcMode === 'start' && endDate) {
+      const computedStart = calcStartDateFromDays(endDate, dNum);
+      if (computedStart) setStartDate(computedStart);
+    }
+  };
+
+  const switchCalcMode = (nextMode: DateCalcMode) => {
+    setCalcMode(nextMode);
+    const dNum = parseNonNegDays(days);
+    if (nextMode === 'days') {
+      const computed = calcRangeDays(startDate, endDate);
+      if (computed !== null && computed >= 0) setDays(String(computed));
+    } else if (nextMode === 'end' && startDate && dNum !== null) {
+      const computedEnd = calcEndDateFromDays(startDate, dNum);
+      if (computedEnd) setEndDate(computedEnd);
+    } else if (nextMode === 'start' && endDate && dNum !== null) {
+      const computedStart = calcStartDateFromDays(endDate, dNum);
+      if (computedStart) setStartDate(computedStart);
     }
   };
 
@@ -233,39 +282,70 @@ export function FaDetailForm({
         </select>
       )}
 
-      {/* 日期區間自動計算天數 */}
+      {/* 日期區間三向計算（起＋迄→算天數 / 起＋天數→算迄日 / 迄＋天數→算起日） */}
       <div className="rounded border border-blue-100 bg-white/80 p-2">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-600">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-600">
           <span className="inline-flex items-center gap-1">
             <CalendarRange className="h-3.5 w-3.5 text-blue-600" />
-            <span>事件起訖日期（選填，選完自動算天數）</span>
+            <span>事件起訖日期</span>
           </span>
-          {rangeDays !== null && rangeDays >= 0 && (
-            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-700">自動計算：{rangeDays} 天</span>
-          )}
+          <div className="inline-flex items-center rounded border border-slate-200 bg-slate-50 p-0.5 text-[11px]" role="group" aria-label="日期計算模式">
+            {(
+              [
+                ['days', '算天數', '填起始日＋結束日 → 自動算出天數'],
+                ['end', '算迄日', '填起始日＋天數 → 自動算出結束日'],
+                ['start', '算起日', '填結束日＋天數 → 自動算出起始日'],
+              ] as const
+            ).map(([m, lbl, tip]) => (
+              <button
+                key={m}
+                type="button"
+                title={tip}
+                onClick={() => switchCalcMode(m)}
+                className={`rounded px-1.5 py-0.5 font-semibold transition ${
+                  calcMode === m ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-white'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-          <input
-            className={inputCls}
-            type="date"
-            value={startDate}
-            onChange={(e) => applyDates(e.target.value, endDate)}
-            aria-label="事件起始日期"
-          />
+          <div>
+            <input
+              className={`${inputCls} ${calcMode === 'start' ? 'border-blue-300 bg-blue-50/60 text-blue-800' : ''}`}
+              type="date"
+              value={startDate}
+              readOnly={calcMode === 'start'}
+              onChange={(e) => applyDates(e.target.value, endDate)}
+              aria-label="事件起始日期"
+            />
+            {calcMode === 'start' && <div className="mt-0.5 text-[10px] font-semibold text-blue-700">依迄日－天數自動算出</div>}
+          </div>
           <span className="text-xs text-slate-400">～</span>
-          <input
-            className={inputCls}
-            type="date"
-            value={endDate}
-            onChange={(e) => applyDates(startDate, e.target.value)}
-            aria-label="事件結束日期"
-          />
+          <div>
+            <input
+              className={`${inputCls} ${calcMode === 'end' ? 'border-blue-300 bg-blue-50/60 text-blue-800' : ''}`}
+              type="date"
+              value={endDate}
+              readOnly={calcMode === 'end'}
+              onChange={(e) => applyDates(startDate, e.target.value)}
+              aria-label="事件結束日期"
+            />
+            {calcMode === 'end' && <div className="mt-0.5 text-[10px] font-semibold text-blue-700">依起日＋天數自動算出</div>}
+          </div>
         </div>
+        {rangeDays !== null && rangeDays >= 0 && (
+          <div className="mt-1 text-[11px] font-semibold text-blue-700">
+            區間合計：{rangeDays} 天
+          </div>
+        )}
         {rangeInvalid && (
           <p className="mt-1 text-[11px] font-semibold text-red-600">結束日期不可早於起始日期，請重新選擇。</p>
         )}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
-          {lastEnd && startDate !== lastEnd && (
+          {lastEnd && startDate !== lastEnd && calcMode !== 'start' && (
             <button
               type="button"
               className="font-semibold text-blue-700 hover:underline"
@@ -274,7 +354,7 @@ export function FaDetailForm({
               起日接續上段（{fmtDate(lastEnd)}）
             </button>
           )}
-          {effBaselineFinish && startDate !== effBaselineFinish && (
+          {effBaselineFinish && startDate !== effBaselineFinish && calcMode !== 'start' && (
             <button
               type="button"
               className="font-semibold text-slate-600 hover:text-blue-700 hover:underline"
@@ -283,7 +363,7 @@ export function FaDetailForm({
               起日＝原定完工（{fmtDate(effBaselineFinish)}）
             </button>
           )}
-          {effCurrentFinish && endDate !== effCurrentFinish && (
+          {effCurrentFinish && endDate !== effCurrentFinish && calcMode !== 'end' && (
             <button
               type="button"
               className="font-semibold text-blue-700 hover:underline"
@@ -328,7 +408,7 @@ export function FaDetailForm({
             inputMode="numeric"
             min={0}
             value={days}
-            onChange={(e) => setDays(e.target.value)}
+            onChange={(e) => handleDaysChange(e.target.value)}
             aria-label="天數"
             placeholder="天數"
           />
@@ -340,7 +420,7 @@ export function FaDetailForm({
         <button
           type="button"
           className="text-xs font-semibold text-blue-700 hover:underline"
-          onClick={() => setDays(String(remainingForThis))}
+          onClick={() => handleDaysChange(String(remainingForThis))}
         >
           帶入剩餘未說明天數：{remainingForThis} 天
         </button>
