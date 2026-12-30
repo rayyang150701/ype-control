@@ -31,6 +31,8 @@ export interface GanttPngExportOptions {
   descendantCounts: Map<string, number>;
   /** 開會聚焦：需要整列用藍色字體標示的任務 uid（目前階段與其子項目） */
   highlightedUids?: Set<string>;
+  /** 使用者手動調整的名稱欄寬度（px）；有設定時簡報圖也會同步拉寬避免文字截斷 */
+  customNameWidthPx?: number | null;
 }
 
 const FONT_FAMILY = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Segoe UI", sans-serif';
@@ -82,7 +84,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 }
 
 export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<string> {
-  const { items, range, base, today, onlyBase, viewMode, fontSize, scale, showLinks, links, collapsedUids, descendantCounts, highlightedUids } = opts;
+  const { items, range, base, today, onlyBase, viewMode, fontSize, scale, showLinks, links, collapsedUids, descendantCounts, highlightedUids, customNameWidthPx } = opts;
   const isDetailed = viewMode === 'detailed';
   const isLarge = fontSize === 'large';
 
@@ -96,10 +98,11 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
   const tickFontPx = isLarge ? 18 : 16;
   const legendFontPx = isLarge ? 17 : 15;
 
+  const scaledCustomW = customNameWidthPx ? Math.min(860, Math.max(240, Math.round(customNameWidthPx * (isLarge ? 1.35 : 1.25)))) : null;
   const colW = isLarge
-    ? { name: 310, dur: 100, start: 124, finish: 124, owner: 96, pct: 98, actual: 124 }
-    : { name: 270, dur: 90, start: 112, finish: 112, owner: 84, pct: 88, actual: 112 };
-  const compactLabelW = isLarge ? 520 : 460;
+    ? { name: scaledCustomW ?? 310, dur: 100, start: 124, finish: 124, owner: 96, pct: 98, actual: 124 }
+    : { name: scaledCustomW ?? 270, dur: 90, start: 112, finish: 112, owner: 84, pct: 88, actual: 112 };
+  const compactLabelW = scaledCustomW ?? (isLarge ? 520 : 460);
   const leftW = isDetailed
     ? colW.name + colW.dur + colW.start + colW.finish + colW.owner + colW.pct + colW.actual
     : compactLabelW;
