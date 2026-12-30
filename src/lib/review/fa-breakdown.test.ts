@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calcEndDateFromDays,
   calcRangeDays,
+  calcStartDateFromDays,
   computeFaCategoryBreakdown,
   formatFaDescriptionWithRange,
   latestRangeEndDate,
@@ -19,6 +21,10 @@ describe('F/A 分段日期計算與責任拆分', () => {
     expect(d2).toBe(158);
     expect(d3).toBe(167);
     expect((d1 ?? 0) + (d2 ?? 0) + (d3 ?? 0)).toBe(433);
+    // 起始＋天數 → 推算結束日；結束＋天數 → 反推起始日
+    expect(calcEndDateFromDays('2026-11-30', 121)).toBe('2027-03-31');
+    expect(calcStartDateFromDays('2027-03-31', 121)).toBe('2026-11-30');
+    expect(calcEndDateFromDays('2026-11-30', -5)).toBeNull();
   });
 
   it('區間前綴可無損格式化與回讀解析', () => {
