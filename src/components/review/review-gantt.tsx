@@ -20,6 +20,8 @@ interface Props {
 
 type Seg = { d: string; red: boolean; ax: number; ay: number; dir: 1 | -1 };
 type TimeScale = 'month' | 'quarter' | 'year';
+type ViewMode = 'compact' | 'detailed';
+type FontSizeMode = 'normal' | 'large';
 
 const TIME_SCALE_META: Record<TimeScale, { label: string; wrapCls: string; minWCls: string; title: string }> = {
   month: { label: '月', wrapCls: 'w-full', minWCls: 'min-w-[760px]', title: '全寬顯示、逐月刻度（適合寬螢幕細看）' },
@@ -42,6 +44,8 @@ function nextMonth(d: DateStr): DateStr {
  */
 export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links }: Props) {
   const [scale, setScale] = useState<TimeScale>('month');
+  const [viewMode, setViewMode] = useState<ViewMode>('compact');
+  const [fontSize, setFontSize] = useState<FontSizeMode>('normal');
   const [baselineOnly, setBaselineOnly] = useState(false);
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
@@ -142,7 +146,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLinks, linksKey, visibleKey, collapsedUids, scale, onlyBase]);
+  }, [showLinks, linksKey, visibleKey, collapsedUids, scale, onlyBase, viewMode, fontSize]);
 
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
@@ -170,6 +174,28 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const pos = (d: DateStr) => (diffDays(range.start, d) / range.total) * 100;
   const span = (s: DateStr, f: DateStr) => ({ left: `${pos(s)}%`, width: `${Math.max(pos(addDays(f, 1)) - pos(s), 0.4)}%` });
   const scaleMeta = TIME_SCALE_META[scale];
+  const isDetailed = viewMode === 'detailed';
+  const isLarge = fontSize === 'large';
+  const containerWrapCls = isDetailed
+    ? scale === 'year'
+      ? 'max-w-[1280px]'
+      : scale === 'quarter'
+        ? 'max-w-[1520px]'
+        : 'w-full'
+    : scaleMeta.wrapCls;
+  const containerMinWCls = isDetailed
+    ? isLarge
+      ? 'min-w-[1360px]'
+      : 'min-w-[1180px]'
+    : scaleMeta.minWCls;
+  const rowHCls = isLarge ? 'h-11 print:h-[22px]' : 'h-9 print:h-[18px]';
+  const headerHCls = isLarge ? 'h-9 print:h-6' : 'h-7 print:h-5';
+  const headerLeadCls = isLarge ? 'leading-9 print:leading-6' : 'leading-7 print:leading-5';
+  const nameTextCls = isLarge ? 'text-base print:text-xs' : 'text-sm print:text-[10px]';
+  const cellTextCls = isLarge ? 'text-sm font-semibold print:text-[11px]' : 'text-xs font-medium print:text-[10px]';
+  const colW = isLarge
+    ? { name: 'w-64', dur: 'w-[86px]', date: 'w-[104px]', owner: 'w-[82px]', pct: 'w-[78px]' }
+    : { name: 'w-56', dur: 'w-[74px]', date: 'w-[88px]', owner: 'w-[68px]', pct: 'w-[68px]' };
   const monthLabel = (m: DateStr, i: number): string | null => {
     const mm = +m.slice(5, 7);
     const yy = m.slice(2, 4);
@@ -264,6 +290,56 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         <div
           className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 text-xs font-semibold print:hidden"
           role="group"
+          aria-label="版面模式"
+          title="精簡：任務＋完成度＋延遲天數；詳細：顯示工期、開始／完成日期、負責人、完成%與實際完成日"
+        >
+          <span className="px-1.5 text-[11px] font-medium text-slate-500">版面</span>
+          {(
+            [
+              ['compact', '精簡'],
+              ['detailed', '詳細'],
+            ] as const
+          ).map(([m, lbl]) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setViewMode(m)}
+              className={`rounded px-2 py-0.5 transition ${
+                viewMode === m ? 'bg-slate-800 text-white' : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+        <div
+          className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 text-xs font-semibold print:hidden"
+          role="group"
+          aria-label="字體大小"
+          title="切換甘特圖文字大小（選「大」方便截圖貼簡報更清晰）"
+        >
+          <span className="px-1.5 text-[11px] font-medium text-slate-500">字體</span>
+          {(
+            [
+              ['normal', '一般'],
+              ['large', '大'],
+            ] as const
+          ).map(([sz, lbl]) => (
+            <button
+              key={sz}
+              type="button"
+              onClick={() => setFontSize(sz)}
+              className={`rounded px-2 py-0.5 transition ${
+                fontSize === sz ? 'bg-slate-800 text-white' : 'text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+        <div
+          className="inline-flex items-center rounded-md border border-slate-300 bg-white p-0.5 text-xs font-semibold print:hidden"
+          role="group"
           aria-label="時間比例"
           title="切換甘特圖寬度與刻度比例（選「季」或「年」收緊寬度，截圖貼簡報時左邊文字更大）"
         >
@@ -337,12 +413,26 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         )}
       </div>
 
-      <div className={`overflow-x-auto rounded-lg border border-slate-200 transition-all print:max-w-none print:overflow-visible print:rounded ${scaleMeta.wrapCls}`}>
-        <div className={`${scaleMeta.minWCls} print:min-w-0`}>
+      <div className={`overflow-x-auto rounded-lg border border-slate-200 transition-all print:max-w-none print:overflow-visible print:rounded ${containerWrapCls}`}>
+        <div className={`${containerMinWCls} print:min-w-0`}>
           {/* 時間刻度（月／季／年） */}
-          <div className="flex border-b border-slate-300 bg-slate-100 text-xs font-bold text-slate-800 print:text-[10px]">
-            <div className="sticky left-0 z-10 w-56 shrink-0 border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 sm:w-72 print:static print:w-52 print:py-0.5">任務</div>
-            <div className="relative h-7 flex-1 print:h-5">
+          <div className={`flex border-b border-slate-300 bg-slate-100 font-bold text-slate-800 ${isLarge ? 'text-sm print:text-xs' : 'text-xs print:text-[10px]'}`}>
+            {isDetailed ? (
+              <div className="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-300 bg-slate-100 print:static">
+                <div className={`${colW.name} shrink-0 border-r border-slate-200 px-2.5 py-1.5 print:py-0.5`}>名稱</div>
+                <div className={`${colW.dur} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>工期</div>
+                <div className={`${colW.date} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>開始日期</div>
+                <div className={`${colW.date} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>完成日期</div>
+                <div className={`${colW.owner} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>負責</div>
+                <div className={`${colW.pct} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>%</div>
+                <div className={`${colW.date} shrink-0 px-1.5 py-1.5 text-center print:py-0.5`}>實際完成日</div>
+              </div>
+            ) : (
+              <div className={`sticky left-0 z-10 shrink-0 border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 print:static print:w-52 print:py-0.5 ${isLarge ? 'w-64 sm:w-80' : 'w-56 sm:w-72'}`}>
+                任務
+              </div>
+            )}
+            <div className={`relative flex-1 ${headerHCls}`}>
               {range.months.map((m, i) => {
                 const lbl = monthLabel(m, i);
                 return (
@@ -351,7 +441,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                     className={`absolute top-0 h-full border-l ${lbl ? 'border-slate-300' : 'border-slate-200/60'}`}
                     style={{ left: `${pos(m)}%` }}
                   >
-                    {lbl && <span className="ml-1.5 whitespace-nowrap leading-7 print:leading-5">{lbl}</span>}
+                    {lbl && <span className={`ml-1.5 whitespace-nowrap ${headerLeadCls}`}>{lbl}</span>}
                   </div>
                 );
               })}
@@ -377,6 +467,48 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             const orangeEnd = split && pushed > 0 ? (redStart ? addDays(redStart, -1) : cur.finish!) : null;
             const gapStart = split && pushed > 0 ? addDays(cmp!.finish!, 1) : null;
             const gapEnd = gapStart && cur.start && cur.start > gapStart ? addDays(cur.start, -1) : null;
+            const dispStart = onlyBase ? cmp?.start : cur.start;
+            const dispFinish = onlyBase ? cmp?.finish : cur.finish;
+            const actualFinishText = r.task.actualFinish
+              ? fmtDate(r.task.actualFinish)
+              : canCollapse && r.done && cur.finish
+                ? fmtDate(cur.finish)
+                : 'NA';
+            const durationText =
+              r.task.durationDays > 0 || r.isLeaf ? `${r.task.durationDays} 工作日` : '—';
+            const nameNode = canCollapse ? (
+              <button
+                type="button"
+                onClick={() => toggleRow(r.task.uid)}
+                aria-expanded={!isCollapsed}
+                aria-label={`${isCollapsed ? '展開' : '縮起'} ${r.task.name}`}
+                className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-blue-700"
+                title={`${r.task.wbs} ${r.task.name}（點擊${isCollapsed ? '展開' : '縮起'}）`}
+              >
+                {isCollapsed ? (
+                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
+                )}
+                <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-bold text-slate-900'}`}>
+                  {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
+                  {r.task.name}
+                </span>
+                {isCollapsed && hiddenCount > 0 && (
+                  <span className="shrink-0 rounded bg-slate-200 px-1.5 text-xs font-bold text-slate-700 print:hidden">
+                    +{hiddenCount}
+                  </span>
+                )}
+              </button>
+            ) : (
+              <span
+                className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'}`}
+                title={`${r.task.wbs} ${r.task.name}`}
+              >
+                {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
+                {r.task.name}
+              </span>
+            );
             return (
               <div
                 key={r.task.id}
@@ -385,63 +517,75 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                   highlightUid === r.task.uid ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : isPhase ? 'bg-slate-50/70' : ''
                 }`}
               >
-                <div
-                  className="sticky left-0 z-10 flex w-56 shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 text-sm sm:w-72 print:static print:w-52 print:py-0 print:text-[10px] print:leading-tight"
-                  style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
-                >
-                  {canCollapse ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleRow(r.task.uid)}
-                      aria-expanded={!isCollapsed}
-                      aria-label={`${isCollapsed ? '展開' : '縮起'} ${r.task.name}`}
-                      className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-blue-700"
-                      title={`${r.task.wbs} ${r.task.name}（點擊${isCollapsed ? '展開' : '縮起'}）`}
+                {isDetailed ? (
+                  <div
+                    className="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-200 print:static"
+                    style={{ backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
+                  >
+                    <div
+                      className={`${colW.name} flex shrink-0 items-center gap-1 border-r border-slate-100 px-2.5 py-1 print:py-0 ${nameTextCls}`}
+                      style={{ paddingLeft: `${0.5 + (r.depth - 1) * 0.75}rem` }}
                     >
-                      {isCollapsed ? (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
+                      {nameNode}
+                    </div>
+                    <div className={`${colW.dur} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-700 ${cellTextCls}`}>
+                      {durationText}
+                    </div>
+                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-800 ${cellTextCls}`}>
+                      {fmtDate(dispStart)}
+                    </div>
+                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-800 ${cellTextCls}`}>
+                      {fmtDate(dispFinish)}
+                    </div>
+                    <div className={`${colW.owner} shrink-0 truncate border-r border-slate-100 px-1.5 text-center text-slate-700 ${cellTextCls}`} title={r.task.owner || ''}>
+                      {r.task.owner || ''}
+                    </div>
+                    <div className={`${colW.pct} shrink-0 border-r border-slate-100 px-1 text-center tabular-nums ${cellTextCls}`}>
+                      {onlyBase ? (
+                        <span className="text-slate-400">—</span>
                       ) : (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
-                      )}
-                      <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-bold text-slate-900'}`}>
-                        {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
-                        {r.task.name}
-                      </span>
-                      {isCollapsed && hiddenCount > 0 && (
-                        <span className="shrink-0 rounded bg-slate-200 px-1.5 text-xs font-bold text-slate-700 print:hidden">
-                          +{hiddenCount}
+                        <span className={r.progress >= 100 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
+                          {r.progress}%
+                          {delay !== null && delay > 0 && (
+                            <span className="ml-0.5 text-[10px] font-extrabold text-red-600">+{delay}</span>
+                          )}
                         </span>
                       )}
-                    </button>
-                  ) : (
-                    <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'}`} title={`${r.task.wbs} ${r.task.name}`}>
-                      {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
-                      {r.task.name}
-                    </span>
-                  )}
-                  {!onlyBase && (
-                    <>
-                      <span
-                        className={`shrink-0 text-xs font-bold tabular-nums print:text-[9px] ${
-                          r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
-                        }`}
-                        title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
-                      >
-                        {r.progress}%
-                      </span>
-                      {delay !== null && delay !== 0 && (
+                    </div>
+                    <div className={`${colW.date} shrink-0 px-1.5 text-center tabular-nums ${actualFinishText === 'NA' ? 'text-slate-400' : 'text-slate-800'} ${cellTextCls}`}>
+                      {onlyBase ? '—' : actualFinishText}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    className={`sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 print:static print:w-52 print:py-0 print:leading-tight ${isLarge ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} ${nameTextCls}`}
+                    style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
+                  >
+                    {nameNode}
+                    {!onlyBase && (
+                      <>
                         <span
-                          className={`shrink-0 text-xs font-extrabold print:text-[9px] ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
-                          title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
+                          className={`shrink-0 font-bold tabular-nums ${isLarge ? 'text-sm print:text-[10px]' : 'text-xs print:text-[9px]'} ${
+                            r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
+                          }`}
+                          title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
                         >
-                          {delay > 0 ? `+${delay}` : delay}
-                          {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
+                          {r.progress}%
                         </span>
-                      )}
-                    </>
-                  )}
-                </div>
-                <div className="relative h-9 flex-1 print:h-[18px]">
+                        {delay !== null && delay !== 0 && (
+                          <span
+                            className={`shrink-0 font-extrabold ${isLarge ? 'text-sm print:text-[10px]' : 'text-xs print:text-[9px]'} ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
+                            title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
+                          >
+                            {delay > 0 ? `+${delay}` : delay}
+                            {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+                <div className={`relative flex-1 ${rowHCls}`}>
                   {onlyBase ? (
                     cmp?.start && cmp.finish && (
                       <div
