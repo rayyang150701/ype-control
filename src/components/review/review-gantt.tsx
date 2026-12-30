@@ -49,6 +49,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const [fontSize, setFontSize] = useState<FontSizeMode>('normal');
   const [baselineOnly, setBaselineOnly] = useState(false);
   const [highlightCurrentPhase, setHighlightCurrentPhase] = useState(false);
+  const [customNameWidth, setCustomNameWidth] = useState<number | null>(null);
+  const [resizingCol, setResizingCol] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
@@ -176,7 +178,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLinks, linksKey, visibleKey, collapsedUids, scale, onlyBase, viewMode, fontSize]);
+  }, [showLinks, linksKey, visibleKey, collapsedUids, scale, onlyBase, viewMode, fontSize, customNameWidth]);
 
   if (!range) return <div className="py-8 text-center text-sm text-slate-500">沒有日期資料可畫甘特圖</div>;
 
@@ -218,6 +220,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         collapsedUids,
         descendantCounts,
         highlightedUids: blueFocusUids,
+        customNameWidthPx: customNameWidth,
       });
     } catch (err) {
       console.error('匯出高畫質甘特圖失敗:', err);
@@ -251,6 +254,44 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const colW = isLarge
     ? { name: 'w-64', dur: 'w-[86px]', date: 'w-[104px]', owner: 'w-[82px]', pct: 'w-[78px]' }
     : { name: 'w-56', dur: 'w-[74px]', date: 'w-[88px]', owner: 'w-[68px]', pct: 'w-[68px]' };
+  const defaultNamePx = isDetailed ? (isLarge ? 256 : 224) : isLarge ? 320 : 288;
+  const nameColPx = customNameWidth ?? defaultNamePx;
+
+  /** 左右拖曳調整「任務／名稱」欄寬 */
+  const startResizeNameCol = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = nameColPx;
+    setResizingCol(true);
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.min(680, Math.max(180, Math.round(startW + (ev.clientX - startX))));
+      setCustomNameWidth(next);
+    };
+    const onUp = () => {
+      setResizingCol(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  /** 雙擊分隔線：自動調整至剛好完整顯示目前最長的項目名稱 */
+  const autoFitNameCol = () => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const fontPx = isLarge ? 16 : 14;
+    if (ctx) ctx.font = `700 ${fontPx}px "Microsoft JhengHei", "PingFang TC", sans-serif`;
+    let maxW = defaultNamePx;
+    for (const { r } of items) {
+      const label = `${r.task.wbs ? `${r.task.wbs} ` : ''}${r.task.name}`;
+      const textW = ctx ? ctx.measureText(label).width : label.length * fontPx;
+      const indentPx = 10 + (r.depth - 1) * 13;
+      const extraPx = (!r.isLeaf ? 24 : 0) + (!isDetailed && !onlyBase ? 92 : 24);
+      maxW = Math.max(maxW, Math.ceil(indentPx + textW + extraPx));
+    }
+    setCustomNameWidth(Math.min(680, Math.max(200, maxW)));
+  };
   const monthLabel = (m: DateStr, i: number): string | null => {
     const mm = +m.slice(5, 7);
     const yy = m.slice(2, 4);
@@ -497,7 +538,24 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
           <div className={`flex border-b border-slate-300 bg-slate-100 font-bold text-slate-800 ${isLarge ? 'text-sm print:text-xs' : 'text-xs print:text-[10px]'}`}>
             {isDetailed ? (
               <div className="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-300 bg-slate-100 print:static">
-                <div className={`${colW.name} shrink-0 border-r border-slate-200 px-2.5 py-1.5 print:py-0.5`}>名稱</div>
+                <div
+                  className="relative flex shrink-0 items-center justify-between border-r border-slate-200 px-2.5 py-1.5 print:w-52 print:py-0.5"
+                  style={{ width: `${nameColPx}px` }}
+                >
+                  <span>名稱</span>
+                  <span className="text-[10px] font-normal text-slate-400 print:hidden">↔ 可拉寬</span>
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="拖曳調整名稱欄寬，雙擊自動符合最長名稱"
+                    title="左右拖曳調整欄寬；雙擊自動符合最長名稱"
+                    onPointerDown={startResizeNameCol}
+                    onDoubleClick={autoFitNameCol}
+                    className={`absolute right-0 top-0 z-20 h-full w-2 cursor-col-resize select-none transition print:hidden ${
+                      resizingCol ? 'bg-blue-500/70' : 'hover:bg-blue-400/60'
+                    }`}
+                  />
+                </div>
                 <div className={`${colW.dur} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>工期</div>
                 <div className={`${colW.date} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>開始日期</div>
                 <div className={`${colW.date} shrink-0 border-r border-slate-200 px-1.5 py-1.5 text-center print:py-0.5`}>完成日期</div>
@@ -506,8 +564,23 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 <div className={`${colW.date} shrink-0 px-1.5 py-1.5 text-center print:py-0.5`}>實際完成日</div>
               </div>
             ) : (
-              <div className={`sticky left-0 z-10 shrink-0 border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 print:static print:w-52 print:py-0.5 ${isLarge ? 'w-64 sm:w-80' : 'w-56 sm:w-72'}`}>
-                任務
+              <div
+                className="sticky left-0 z-10 relative flex shrink-0 items-center justify-between border-r border-slate-300 bg-slate-100 px-2.5 py-1.5 print:static print:w-52 print:py-0.5"
+                style={{ width: `${nameColPx}px` }}
+              >
+                <span>任務</span>
+                <span className="text-[10px] font-normal text-slate-400 print:hidden">↔ 可拉寬</span>
+                <div
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="拖曳調整任務欄寬，雙擊自動符合最長名稱"
+                  title="左右拖曳調整欄寬；雙擊自動符合最長名稱"
+                  onPointerDown={startResizeNameCol}
+                  onDoubleClick={autoFitNameCol}
+                  className={`absolute right-0 top-0 z-20 h-full w-2 cursor-col-resize select-none transition print:hidden ${
+                    resizingCol ? 'bg-blue-500/70' : 'hover:bg-blue-400/60'
+                  }`}
+                />
               </div>
             )}
             <div className={`relative flex-1 ${headerHCls}`}>
@@ -608,8 +681,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                     style={{ backgroundColor: isBlueFocus ? '#eff6ff' : isPhase ? '#f8fafc' : '#fff' }}
                   >
                     <div
-                      className={`${colW.name} flex shrink-0 items-center gap-1 border-r border-slate-100 px-2.5 py-1 print:py-0 ${nameTextCls}`}
-                      style={{ paddingLeft: `${0.5 + (r.depth - 1) * 0.75}rem` }}
+                      className={`flex shrink-0 items-center gap-1 border-r border-slate-100 px-2.5 py-1 print:w-52 print:py-0 ${nameTextCls}`}
+                      style={{ width: `${nameColPx}px`, paddingLeft: `${0.5 + (r.depth - 1) * 0.75}rem` }}
                     >
                       {nameNode}
                     </div>
@@ -643,8 +716,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                   </div>
                 ) : (
                   <div
-                    className={`sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 print:static print:w-52 print:py-0 print:leading-tight ${isLarge ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} ${nameTextCls}`}
-                    style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isBlueFocus ? '#eff6ff' : isPhase ? '#f8fafc' : '#fff' }}
+                    className={`sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 print:static print:w-52 print:py-0 print:leading-tight ${nameTextCls}`}
+                    style={{ width: `${nameColPx}px`, paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isBlueFocus ? '#eff6ff' : isPhase ? '#f8fafc' : '#fff' }}
                   >
                     {nameNode}
                     {!onlyBase && (
