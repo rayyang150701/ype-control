@@ -48,6 +48,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
   const [fontSize, setFontSize] = useState<FontSizeMode>('normal');
   const [baselineOnly, setBaselineOnly] = useState(false);
+  const [highlightCurrentPhase, setHighlightCurrentPhase] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
@@ -88,6 +89,33 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
     [allItems],
   );
   const onlyBase = baselineOnly && hasBaselineData;
+
+  /** 自動找出「目前正在進行（或下一個未完成）的階段」與其全部子孫 uid，供開會以藍色字體醒目標示 */
+  const currentPhaseInfo = useMemo(() => {
+    const depth1 = rows.filter((r) => r.depth === 1);
+    const depth2 = rows.filter((r) => r.depth === 2);
+    const phaseRows = depth1.length === 1 && depth2.length > 0 ? depth2 : depth1;
+    const active =
+      phaseRows.find((r) => !r.done && r.progress > 0 && r.progress < 100) ??
+      phaseRows.find((r) => !r.done && r.progress < 100) ??
+      null;
+    if (!active) return { phaseName: null as string | null, uids: new Set<string>() };
+    const byUid = new Map(rows.map((r) => [r.task.uid, r]));
+    const uids = new Set<string>([active.task.uid]);
+    for (const r of rows) {
+      let cur: TaskRow | undefined = r;
+      let guard = 0;
+      while (cur && guard++ < 20) {
+        if (cur.task.uid === active.task.uid) {
+          uids.add(r.task.uid);
+          break;
+        }
+        cur = cur.task.parentUid ? byUid.get(cur.task.parentUid) : undefined;
+      }
+    }
+    return { phaseName: `${active.task.wbs ? `${active.task.wbs} ` : ''}${active.task.name}`, uids };
+  }, [rows]);
+  const blueFocusUids = highlightCurrentPhase ? currentPhaseInfo.uids : undefined;
 
   const visibleRows = useMemo(
     () => filterVisibleGanttRows(rows, collapsedUids),
@@ -189,6 +217,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
         links,
         collapsedUids,
         descendantCounts,
+        highlightedUids: blueFocusUids,
       });
     } catch (err) {
       console.error('匯出高畫質甘特圖失敗:', err);
@@ -395,6 +424,21 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             <ImageDown className="h-3.5 w-3.5" />
             {exportingPng ? '產生中…' : '下載簡報圖 (Canva 3x)'}
           </button>
+          {currentPhaseInfo.phaseName && (
+            <button
+              type="button"
+              onClick={() => setHighlightCurrentPhase((v) => !v)}
+              aria-pressed={highlightCurrentPhase}
+              title={`開會聚焦：將目前階段「${currentPhaseInfo.phaseName}」與子項目整段改以藍色字體標示（下載簡報圖亦會同步呈現）`}
+              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-0.5 text-xs font-semibold transition ${
+                highlightCurrentPhase
+                  ? 'border-blue-600 bg-blue-600 text-white'
+                  : 'border-slate-300 bg-white text-blue-700 hover:bg-blue-50'
+              }`}
+            >
+              {highlightCurrentPhase ? `✓ 標示目前階段` : `標示目前階段`}
+            </button>
+          )}
           {hasBaselineData && (
               <button
                 type="button"
@@ -510,6 +554,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 : 'NA';
             const durationText =
               r.task.durationDays > 0 || r.isLeaf ? `${r.task.durationDays} 工作日` : '—';
+            const isBlueFocus = !!blueFocusUids?.has(r.task.uid);
             const nameNode = canCollapse ? (
               <button
                 type="button"
@@ -520,26 +565,26 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 title={`${r.task.wbs} ${r.task.name}（點擊${isCollapsed ? '展開' : '縮起'}）`}
               >
                 {isCollapsed ? (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
+                  <ChevronRight className={`h-4 w-4 shrink-0 print:hidden ${isBlueFocus ? 'text-blue-700' : 'text-slate-600'}`} />
                 ) : (
-                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-600 print:hidden" />
+                  <ChevronDown className={`h-4 w-4 shrink-0 print:hidden ${isBlueFocus ? 'text-blue-700' : 'text-slate-600'}`} />
                 )}
-                <span className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-bold text-slate-900'}`}>
-                  {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
+                <span className={`min-w-0 flex-1 truncate ${isBlueFocus ? 'font-extrabold text-blue-700' : isPhase ? 'font-extrabold text-slate-900' : 'font-bold text-slate-900'}`}>
+                  {r.task.wbs && <span className={`mr-1 font-bold ${isBlueFocus ? 'text-blue-700' : 'text-slate-600'}`}>{r.task.wbs}</span>}
                   {r.task.name}
                 </span>
                 {isCollapsed && hiddenCount > 0 && (
-                  <span className="shrink-0 rounded bg-slate-200 px-1.5 text-xs font-bold text-slate-700 print:hidden">
+                  <span className={`shrink-0 rounded px-1.5 text-xs font-bold print:hidden ${isBlueFocus ? 'bg-blue-100 text-blue-700' : 'bg-slate-200 text-slate-700'}`}>
                     +{hiddenCount}
                   </span>
                 )}
               </button>
             ) : (
               <span
-                className={`min-w-0 flex-1 truncate ${isPhase ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'}`}
+                className={`min-w-0 flex-1 truncate ${isBlueFocus ? 'font-bold text-blue-700' : isPhase ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'}`}
                 title={`${r.task.wbs} ${r.task.name}`}
               >
-                {r.task.wbs && <span className="mr-1 font-bold text-slate-600">{r.task.wbs}</span>}
+                {r.task.wbs && <span className={`mr-1 font-bold ${isBlueFocus ? 'text-blue-700' : 'text-slate-600'}`}>{r.task.wbs}</span>}
                 {r.task.name}
               </span>
             );
@@ -548,13 +593,19 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                 key={r.task.id}
                 data-gantt-uid={r.task.uid}
                 className={`flex border-b border-slate-100 last:border-b-0 print:break-inside-avoid ${
-                  highlightUid === r.task.uid ? 'bg-amber-50 ring-2 ring-inset ring-amber-300' : isPhase ? 'bg-slate-50/70' : ''
+                  highlightUid === r.task.uid
+                    ? 'bg-amber-50 ring-2 ring-inset ring-amber-300'
+                    : isBlueFocus
+                      ? 'bg-blue-50/50'
+                      : isPhase
+                        ? 'bg-slate-50/70'
+                        : ''
                 }`}
               >
                 {isDetailed ? (
                   <div
                     className="sticky left-0 z-10 flex shrink-0 items-center border-r border-slate-200 print:static"
-                    style={{ backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
+                    style={{ backgroundColor: isBlueFocus ? '#eff6ff' : isPhase ? '#f8fafc' : '#fff' }}
                   >
                     <div
                       className={`${colW.name} flex shrink-0 items-center gap-1 border-r border-slate-100 px-2.5 py-1 print:py-0 ${nameTextCls}`}
@@ -562,45 +613,45 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                     >
                       {nameNode}
                     </div>
-                    <div className={`${colW.dur} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-700 ${cellTextCls}`}>
+                    <div className={`${colW.dur} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums ${isBlueFocus ? 'font-bold text-blue-700' : 'text-slate-700'} ${cellTextCls}`}>
                       {durationText}
                     </div>
-                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-800 ${cellTextCls}`}>
+                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums ${isBlueFocus ? 'font-bold text-blue-700' : 'text-slate-800'} ${cellTextCls}`}>
                       {fmtDate(dispStart)}
                     </div>
-                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums text-slate-800 ${cellTextCls}`}>
+                    <div className={`${colW.date} shrink-0 border-r border-slate-100 px-1.5 text-center tabular-nums ${isBlueFocus ? 'font-bold text-blue-700' : 'text-slate-800'} ${cellTextCls}`}>
                       {fmtDate(dispFinish)}
                     </div>
-                    <div className={`${colW.owner} shrink-0 truncate border-r border-slate-100 px-1.5 text-center text-slate-700 ${cellTextCls}`} title={r.task.owner || ''}>
+                    <div className={`${colW.owner} shrink-0 truncate border-r border-slate-100 px-1.5 text-center ${isBlueFocus ? 'font-bold text-blue-700' : 'text-slate-700'} ${cellTextCls}`} title={r.task.owner || ''}>
                       {r.task.owner || ''}
                     </div>
                     <div className={`${colW.pct} shrink-0 border-r border-slate-100 px-1 text-center tabular-nums ${cellTextCls}`}>
                       {onlyBase ? (
-                        <span className="text-slate-400">—</span>
+                        <span className={isBlueFocus ? 'font-bold text-blue-700' : 'text-slate-400'}>—</span>
                       ) : (
-                        <span className={r.progress >= 100 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
+                        <span className={isBlueFocus ? 'font-bold text-blue-700' : r.progress >= 100 ? 'font-bold text-emerald-700' : 'font-bold text-slate-800'}>
                           {r.progress}%
                           {delay !== null && delay > 0 && (
-                            <span className="ml-0.5 text-[10px] font-extrabold text-red-600">+{delay}</span>
+                            <span className={`ml-0.5 text-[10px] font-extrabold ${isBlueFocus ? 'text-blue-700' : 'text-red-600'}`}>+{delay}</span>
                           )}
                         </span>
                       )}
                     </div>
-                    <div className={`${colW.date} shrink-0 px-1.5 text-center tabular-nums ${actualFinishText === 'NA' ? 'text-slate-400' : 'text-slate-800'} ${cellTextCls}`}>
+                    <div className={`${colW.date} shrink-0 px-1.5 text-center tabular-nums ${isBlueFocus ? 'font-bold text-blue-700' : actualFinishText === 'NA' ? 'text-slate-400' : 'text-slate-800'} ${cellTextCls}`}>
                       {onlyBase ? '—' : actualFinishText}
                     </div>
                   </div>
                 ) : (
                   <div
                     className={`sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-slate-200 px-2.5 py-1.5 print:static print:w-52 print:py-0 print:leading-tight ${isLarge ? 'w-64 sm:w-80' : 'w-56 sm:w-72'} ${nameTextCls}`}
-                    style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isPhase ? '#f8fafc' : '#fff' }}
+                    style={{ paddingLeft: `${0.6 + (r.depth - 1) * 0.8}rem`, backgroundColor: isBlueFocus ? '#eff6ff' : isPhase ? '#f8fafc' : '#fff' }}
                   >
                     {nameNode}
                     {!onlyBase && (
                       <>
                         <span
                           className={`shrink-0 font-bold tabular-nums ${isLarge ? 'text-sm print:text-[10px]' : 'text-xs print:text-[9px]'} ${
-                            r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
+                            isBlueFocus ? 'text-blue-700' : r.progress >= 100 ? 'text-emerald-700' : canCollapse ? 'text-slate-800' : 'text-slate-700'
                           }`}
                           title={canCollapse ? `完成 ${r.progress}%（子任務依工期加權彙整）` : `完成 ${r.progress}%`}
                         >
@@ -608,11 +659,11 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                         </span>
                         {delay !== null && delay !== 0 && (
                           <span
-                            className={`shrink-0 font-extrabold ${isLarge ? 'text-sm print:text-[10px]' : 'text-xs print:text-[9px]'} ${delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
+                            className={`shrink-0 font-extrabold ${isLarge ? 'text-sm print:text-[10px]' : 'text-xs print:text-[9px]'} ${isBlueFocus ? 'text-blue-700' : delay > 0 ? 'text-red-600' : 'text-emerald-700'}`}
                             title={split && pushed > 0 ? `延誤 ${delay} 天＝被前置推遲 ${pushed} 天＋自身延誤 ${own} 天` : undefined}
                           >
                             {delay > 0 ? `+${delay}` : delay}
-                            {split && pushed > 0 && <span className="ml-0.5 font-bold text-orange-600">(推{pushed})</span>}
+                            {split && pushed > 0 && <span className={`ml-0.5 font-bold ${isBlueFocus ? 'text-blue-700' : 'text-orange-600'}`}>(推{pushed})</span>}
                           </span>
                         )}
                       </>
