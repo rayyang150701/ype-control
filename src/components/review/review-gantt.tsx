@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, ListTree } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GitBranch, ImageDown, ListTree } from 'lucide-react';
 import { compareRangeFor, type CompareBase, type TaskRow } from '@/lib/review/calc';
 import { addDays, diffDays, fmtDate, maxDate, minDate } from '@/lib/review/dates';
+import { exportGanttToPng } from '@/lib/review/gantt-export-png';
 import { filterVisibleGanttRows, getCollapsibleUids, getCollapsibleUidsFromDepth, getDescendantCounts } from '@/lib/review/gantt-tree';
 import type { DateStr, ReviewRecord } from '@/lib/review/types';
 
@@ -47,6 +48,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const [viewMode, setViewMode] = useState<ViewMode>('compact');
   const [fontSize, setFontSize] = useState<FontSizeMode>('normal');
   const [baselineOnly, setBaselineOnly] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
   // 相依線：可顯示／不顯示，記住選擇（預設不顯示）
   const [showLinks, setShowLinks] = useState(false);
   useEffect(() => {
@@ -170,6 +172,30 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const expandAll = () => setCollapsedUids(new Set());
   const collapseToLevel2 = () => setCollapsedUids(new Set(level2CollapseUids));
   const collapseAll = () => setCollapsedUids(new Set(collapsibleUids));
+  const handleDownloadPng = async () => {
+    if (exportingPng || !range) return;
+    setExportingPng(true);
+    try {
+      await exportGanttToPng({
+        items,
+        range,
+        base,
+        today,
+        onlyBase,
+        viewMode,
+        fontSize,
+        scale,
+        showLinks,
+        links,
+        collapsedUids,
+        descendantCounts,
+      });
+    } catch (err) {
+      console.error('匯出高畫質甘特圖失敗:', err);
+    } finally {
+      setExportingPng(false);
+    }
+  };
 
   const pos = (d: DateStr) => (diffDays(range.start, d) / range.total) * 100;
   const span = (s: DateStr, f: DateStr) => ({ left: `${pos(s)}%`, width: `${Math.max(pos(addDays(f, 1)) - pos(s), 0.4)}%` });
@@ -358,9 +384,18 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             </button>
           ))}
         </div>
-        {(hasCollapsible || hasBaselineData) && (
-          <div className="ml-auto flex flex-wrap items-center gap-1.5 print:hidden">
-            {hasBaselineData && (
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 print:hidden">
+          <button
+            type="button"
+            onClick={handleDownloadPng}
+            disabled={exportingPng}
+            title="下載 3 倍高解析度 PNG 圖片（貼入 Canva／簡報依然清晰銳利，完整保留目前的版面、字體、開案版本與收合狀態）"
+            className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60"
+          >
+            <ImageDown className="h-3.5 w-3.5" />
+            {exportingPng ? '產生中…' : '下載高畫質圖片 (3x)'}
+          </button>
+          {hasBaselineData && (
               <button
                 type="button"
                 onClick={() => setBaselineOnly((v) => !v)}
@@ -410,7 +445,6 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
               </>
             )}
           </div>
-        )}
       </div>
 
       <div className={`overflow-x-auto rounded-lg border border-slate-200 transition-all print:max-w-none print:overflow-visible print:rounded ${containerWrapCls}`}>
