@@ -418,9 +418,18 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
     ctx.stroke();
 
     // ── 甘特條（高飽和度、加粗適配簡報投影） ──
+    const notStarted =
+      !isPhase &&
+      !r.done &&
+      r.progress === 0 &&
+      !r.task.actualStart &&
+      !!cur.start &&
+      cur.start > today &&
+      (delay === null || delay <= 0) &&
+      r.pushedDays === 0;
     const barH = isPhase ? (isLarge ? 13 : 11) : (isLarge ? 18 : 15);
     const barY = onlyBase ? midY - barH / 2 : ry + rowH * (isPhase ? 0.48 : 0.44);
-    rowCenterY.set(r.task.uid, barY + barH / 2);
+    rowCenterY.set(r.task.uid, !onlyBase && notStarted && cmp?.start && cmp?.finish ? ry + rowH * 0.16 + 3 : barY + barH / 2);
 
     const drawBar = (s: DateStr, f: DateStr, y: number, h: number, color: string) => {
       const x1 = xOfDate(s);
@@ -439,8 +448,8 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
       if (cmp?.start && cmp.finish) {
         drawBar(cmp.start, cmp.finish, ry + rowH * 0.16, 6, '#64748b');
       }
-      // 下方：目前進度條
-      if (cur.start && cur.finish) {
+      // 下方：目前進度條（尚未到開始日且進度 0% 未執行者不顯示藍條）
+      if (cur.start && cur.finish && !notStarted) {
         const barColor = isPhase ? '#1e293b' : r.done ? '#059669' : '#2563eb';
         drawBar(cur.start, cur.finish, barY, barH, barColor);
       }
