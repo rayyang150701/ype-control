@@ -29,6 +29,8 @@ export interface GanttPngExportOptions {
   links?: { predId: string; succId: string; type: 'FS' | 'SS' | 'FF' | 'SF' }[];
   collapsedUids: Set<string>;
   descendantCounts: Map<string, number>;
+  /** 開會聚焦：需要整列用藍色字體標示的任務 uid（目前階段與其子項目） */
+  highlightedUids?: Set<string>;
 }
 
 const FONT_FAMILY = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", "Segoe UI", sans-serif';
@@ -80,7 +82,7 @@ function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
 }
 
 export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<string> {
-  const { items, range, base, today, onlyBase, viewMode, fontSize, scale, showLinks, links, collapsedUids, descendantCounts } = opts;
+  const { items, range, base, today, onlyBase, viewMode, fontSize, scale, showLinks, links, collapsedUids, descendantCounts, highlightedUids } = opts;
   const isDetailed = viewMode === 'detailed';
   const isLarge = fontSize === 'large';
 
@@ -265,9 +267,13 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
     const canCollapse = !r.isLeaf;
     const isCollapsed = canCollapse && collapsedUids.has(r.task.uid);
     const hiddenCount = isCollapsed ? (descendantCounts.get(r.task.uid) ?? 0) : 0;
+    const isBlueFocus = !!highlightedUids?.has(r.task.uid);
 
     // 列背景
-    if (isPhase) {
+    if (isBlueFocus) {
+      ctx.fillStyle = '#eff6ff';
+      ctx.fillRect(tableX, ry, tableW, rowH);
+    } else if (isPhase) {
       ctx.fillStyle = '#f8fafc';
       ctx.fillRect(tableX, ry, tableW, rowH);
     }
@@ -310,8 +316,8 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
     const collapseSuffix = isCollapsed && hiddenCount > 0 ? ` (+${hiddenCount})` : '';
     const fullName = `${prefix}${wbsPrefix}${r.task.name}${collapseSuffix}`;
 
-    ctx.font = `${isPhase || canCollapse ? '700' : '600'} ${nameFontPx}px ${FONT_FAMILY}`;
-    ctx.fillStyle = isPhase ? '#0f172a' : '#1e293b';
+    ctx.font = `${isPhase || canCollapse || isBlueFocus ? '700' : '600'} ${nameFontPx}px ${FONT_FAMILY}`;
+    ctx.fillStyle = isBlueFocus ? '#1d4ed8' : isPhase ? '#0f172a' : '#1e293b';
 
     if (isDetailed) {
       const dispStart = onlyBase ? cmp?.start : cur.start;
@@ -326,7 +332,7 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
       ctx.textAlign = 'left';
       ctx.fillText(truncateText(ctx, fullName, colW.name - indent - 8), tableX + indent, midY);
 
-      ctx.font = `${isLarge ? '600' : '500'} ${cellFontPx}px ${FONT_FAMILY}`;
+      ctx.font = `${isBlueFocus ? '700' : isLarge ? '600' : '500'} ${cellFontPx}px ${FONT_FAMILY}`;
       ctx.textAlign = 'center';
 
       let cx = tableX + colW.name;
@@ -339,12 +345,12 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
       };
 
       drawColDivider(cx);
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = isBlueFocus ? '#1d4ed8' : '#334155';
       ctx.fillText(durationText, cx + colW.dur / 2, midY);
       cx += colW.dur;
 
       drawColDivider(cx);
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = isBlueFocus ? '#1d4ed8' : '#1e293b';
       ctx.fillText(fmtDate(dispStart), cx + colW.start / 2, midY);
       cx += colW.start;
 
@@ -353,25 +359,25 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
       cx += colW.finish;
 
       drawColDivider(cx);
-      ctx.fillStyle = '#334155';
+      ctx.fillStyle = isBlueFocus ? '#1d4ed8' : '#334155';
       ctx.fillText(truncateText(ctx, r.task.owner || '', colW.owner - 8), cx + colW.owner / 2, midY);
       cx += colW.owner;
 
       drawColDivider(cx);
       if (onlyBase) {
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = isBlueFocus ? '#1d4ed8' : '#94a3b8';
         ctx.fillText('—', cx + colW.pct / 2, midY);
       } else {
         const pctStr = delay !== null && delay > 0 ? `${r.progress}% +${delay}` : `${r.progress}%`;
         ctx.font = `700 ${cellFontPx}px ${FONT_FAMILY}`;
-        ctx.fillStyle = delay !== null && delay > 0 ? '#dc2626' : r.progress >= 100 ? '#047857' : '#1e293b';
+        ctx.fillStyle = isBlueFocus ? '#1d4ed8' : delay !== null && delay > 0 ? '#dc2626' : r.progress >= 100 ? '#047857' : '#1e293b';
         ctx.fillText(pctStr, cx + colW.pct / 2, midY);
       }
       cx += colW.pct;
 
       drawColDivider(cx);
-      ctx.font = `${isLarge ? '600' : '500'} ${cellFontPx}px ${FONT_FAMILY}`;
-      ctx.fillStyle = onlyBase || actualFinishText === 'NA' ? '#94a3b8' : '#1e293b';
+      ctx.font = `${isBlueFocus ? '700' : isLarge ? '600' : '500'} ${cellFontPx}px ${FONT_FAMILY}`;
+      ctx.fillStyle = isBlueFocus ? '#1d4ed8' : onlyBase || actualFinishText === 'NA' ? '#94a3b8' : '#1e293b';
       ctx.fillText(onlyBase ? '—' : actualFinishText, cx + colW.actual / 2, midY);
       ctx.textAlign = 'left';
     } else {
@@ -382,21 +388,21 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
         if (delay !== null && delay !== 0) {
           const dStr = delay > 0 ? `+${delay}` : `${delay}`;
           const dw = ctx.measureText(dStr).width;
-          ctx.fillStyle = delay > 0 ? '#dc2626' : '#047857';
+          ctx.fillStyle = isBlueFocus ? '#1d4ed8' : delay > 0 ? '#dc2626' : '#047857';
           ctx.textAlign = 'right';
           ctx.fillText(dStr, tableX + leftW - 10, midY);
           rightReserve += dw + 8;
         }
         const pStr = `${r.progress}%`;
         const pw = ctx.measureText(pStr).width;
-        ctx.fillStyle = r.progress >= 100 ? '#047857' : '#334155';
+        ctx.fillStyle = isBlueFocus ? '#1d4ed8' : r.progress >= 100 ? '#047857' : '#334155';
         ctx.textAlign = 'right';
         ctx.fillText(pStr, tableX + leftW - rightReserve, midY);
         rightReserve += pw + 10;
         ctx.textAlign = 'left';
       }
-      ctx.font = `${isPhase || canCollapse ? '700' : '600'} ${nameFontPx}px ${FONT_FAMILY}`;
-      ctx.fillStyle = isPhase ? '#0f172a' : '#1e293b';
+      ctx.font = `${isPhase || canCollapse || isBlueFocus ? '700' : '600'} ${nameFontPx}px ${FONT_FAMILY}`;
+      ctx.fillStyle = isBlueFocus ? '#1d4ed8' : isPhase ? '#0f172a' : '#1e293b';
       ctx.fillText(truncateText(ctx, fullName, leftW - indent - rightReserve), tableX + indent, midY);
     }
 
