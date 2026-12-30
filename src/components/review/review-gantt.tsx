@@ -389,11 +389,11 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
             type="button"
             onClick={handleDownloadPng}
             disabled={exportingPng}
-            title="下載 3 倍高解析度 PNG 圖片（貼入 Canva／簡報依然清晰銳利，完整保留目前的版面、字體、開案版本與收合狀態）"
+            title="下載 Canva 16:9 簡報客製高畫質圖片（3x 解析度、大字高對比、比例剛好填滿簡報上半部）"
             className="inline-flex items-center gap-1 rounded-md border border-blue-300 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100 disabled:cursor-wait disabled:opacity-60"
           >
             <ImageDown className="h-3.5 w-3.5" />
-            {exportingPng ? '產生中…' : '下載高畫質圖片 (3x)'}
+            {exportingPng ? '產生中…' : '下載簡報圖 (Canva 3x)'}
           </button>
           {hasBaselineData && (
               <button
