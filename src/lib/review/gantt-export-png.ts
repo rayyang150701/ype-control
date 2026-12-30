@@ -84,29 +84,36 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
   const isDetailed = viewMode === 'detailed';
   const isLarge = fontSize === 'large';
 
-  // 尺寸配置（邏輯像素）
-  const pad = 20;
-  const legendH = 34;
-  const headerH = isLarge ? 38 : 30;
-  const rowH = isLarge ? 44 : 36;
-  const nameFontPx = isLarge ? 16 : 14;
-  const cellFontPx = isLarge ? 14 : 12;
-  const tickFontPx = isLarge ? 13 : 11;
+  // Canva 16:9 簡報上半部客製尺寸（邏輯像素 × 3x 高解析度輸出）
+  const pad = 8;
+  const legendH = isLarge ? 38 : 34;
+  const headerH = isLarge ? 44 : 38;
+  const rowH = isLarge ? 50 : 44;
+  const nameFontPx = isDetailed ? (isLarge ? 20 : 18) : isLarge ? 23 : 20;
+  const cellFontPx = isDetailed ? (isLarge ? 17 : 15) : isLarge ? 20 : 18;
+  const tickFontPx = isLarge ? 18 : 16;
+  const legendFontPx = isLarge ? 17 : 15;
 
   const colW = isLarge
-    ? { name: 270, dur: 88, start: 108, finish: 108, owner: 84, pct: 84, actual: 108 }
-    : { name: 230, dur: 76, start: 92, finish: 92, owner: 70, pct: 74, actual: 92 };
-  const compactLabelW = isLarge ? 340 : 300;
+    ? { name: 310, dur: 100, start: 124, finish: 124, owner: 96, pct: 98, actual: 124 }
+    : { name: 270, dur: 90, start: 112, finish: 112, owner: 84, pct: 88, actual: 112 };
+  const compactLabelW = isLarge ? 520 : 460;
   const leftW = isDetailed
     ? colW.name + colW.dur + colW.start + colW.finish + colW.owner + colW.pct + colW.actual
     : compactLabelW;
 
-  const chartW =
-    scale === 'year'
-      ? isLarge ? 560 : 500
+  // 讓精簡模式整體落在 ~1440px（3x = 4320px），長寬比剛好滿寬貼合 Canva 上半部
+  const chartW = isDetailed
+    ? scale === 'year'
+      ? 620
       : scale === 'quarter'
-        ? isLarge ? 760 : 700
-        : Math.max(820, Math.min(1100, range.months.length * 56));
+        ? 780
+        : 920
+    : scale === 'year'
+      ? 720
+      : scale === 'quarter'
+        ? 860
+        : 980;
 
   const tableW = leftW + chartW;
   const tableH = headerH + items.length * rowH;
@@ -133,45 +140,45 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
   const showTodayLine = !onlyBase || (today >= range.start && today <= range.end);
 
   // ── 1. 頂部圖例列 ──
-  let lx = pad;
+  let lx = pad + 2;
   const ly = pad + legendH / 2 - 2;
-  ctx.font = `700 ${cellFontPx}px ${FONT_FAMILY}`;
+  ctx.font = `700 ${legendFontPx}px ${FONT_FAMILY}`;
 
   const drawLegendItem = (color: string, label: string, h: number, dashed = false) => {
     if (dashed) {
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 3]);
       ctx.beginPath();
       ctx.moveTo(lx, ly);
-      ctx.lineTo(lx + 22, ly);
+      ctx.lineTo(lx + 26, ly);
       ctx.stroke();
       ctx.restore();
     } else {
       ctx.fillStyle = color;
-      drawRoundedRect(ctx, lx, ly - h / 2, 22, h, 2);
+      drawRoundedRect(ctx, lx, ly - h / 2, 26, h, 2.5);
     }
-    lx += 28;
-    ctx.fillStyle = '#1e293b';
+    lx += 33;
+    ctx.fillStyle = '#0f172a';
     ctx.fillText(label, lx, ly);
-    lx += ctx.measureText(label).width + 18;
+    lx += ctx.measureText(label).width + 22;
   };
 
-  drawLegendItem(onlyBase ? '#64748b' : '#94a3b8', baseLabel, onlyBase ? 10 : 4);
+  drawLegendItem(onlyBase ? '#475569' : '#64748b', baseLabel, onlyBase ? 12 : 6);
   if (!onlyBase) {
-    drawLegendItem('#3b82f6', '目前（進行中／預估）', 10);
-    drawLegendItem('#10b981', '已完成', 10);
-    drawLegendItem('#ef4444', base === 'baseline' ? '自身延誤（需寫 F/A）' : '延誤段', 10);
+    drawLegendItem('#2563eb', '目前（進行中／預估）', 12);
+    drawLegendItem('#059669', '已完成', 12);
+    drawLegendItem('#dc2626', base === 'baseline' ? '自身延誤（需寫 F/A）' : '延誤段', 12);
     if (base === 'baseline') {
-      drawLegendItem('#fb923c', '被前置任務推遲', 10);
+      drawLegendItem('#f97316', '被前置任務推遲', 12);
     }
   }
   if (showTodayLine) {
     ctx.fillStyle = '#dc2626';
-    ctx.fillRect(lx, ly - 7, 2, 14);
-    lx += 8;
-    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(lx, ly - 8, 2.5, 16);
+    lx += 9;
+    ctx.fillStyle = '#0f172a';
     ctx.fillText(`今天 ${fmtDate(today)}`, lx, ly);
   }
 
@@ -266,19 +273,19 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
     }
 
     // 列底線
-    ctx.strokeStyle = '#f1f5f9';
+    ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(tableX, ry + rowH);
     ctx.lineTo(tableX + tableW, ry + rowH);
     ctx.stroke();
 
-    // 月份直格線（極淡）
+    // 月份直格線
     range.months.forEach((m, i) => {
       const lbl = monthLabel(m, i, scale, range.months.length);
       if (!lbl) return;
       const mx = xOfDate(m);
-      ctx.strokeStyle = '#f1f5f9';
+      ctx.strokeStyle = '#e2e8f0';
       ctx.beginPath();
       ctx.moveTo(mx, ry);
       ctx.lineTo(mx, ry + rowH);
@@ -394,45 +401,45 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
     }
 
     // 左側區分隔線
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(chartX, ry);
     ctx.lineTo(chartX, ry + rowH);
     ctx.stroke();
 
-    // ── 甘特條 ──
-    const barH = isPhase ? (isLarge ? 10 : 8) : (isLarge ? 14 : 12);
+    // ── 甘特條（高飽和度、加粗適配簡報投影） ──
+    const barH = isPhase ? (isLarge ? 13 : 11) : (isLarge ? 18 : 15);
     const barY = onlyBase ? midY - barH / 2 : ry + rowH * (isPhase ? 0.48 : 0.44);
     rowCenterY.set(r.task.uid, barY + barH / 2);
 
     const drawBar = (s: DateStr, f: DateStr, y: number, h: number, color: string) => {
       const x1 = xOfDate(s);
       const x2 = xOfDateEnd(f);
-      const w = Math.max(x2 - x1, 3);
+      const w = Math.max(x2 - x1, 4);
       ctx.fillStyle = color;
-      drawRoundedRect(ctx, x1, y, w, h, 2.5);
+      drawRoundedRect(ctx, x1, y, w, h, 3);
     };
 
     if (onlyBase) {
       if (cmp?.start && cmp.finish) {
-        drawBar(cmp.start, cmp.finish, barY, barH, isPhase ? '#334155' : '#64748b');
+        drawBar(cmp.start, cmp.finish, barY, barH, isPhase ? '#1e293b' : '#475569');
       }
     } else {
-      // 上方：開案版本細灰條
+      // 上方：開案版本灰條（加粗至 6px，在簡報上清楚可見）
       if (cmp?.start && cmp.finish) {
-        drawBar(cmp.start, cmp.finish, ry + rowH * 0.18, 4, '#94a3b8');
+        drawBar(cmp.start, cmp.finish, ry + rowH * 0.16, 6, '#64748b');
       }
       // 下方：目前進度條
       if (cur.start && cur.finish) {
-        const barColor = isPhase ? '#334155' : r.done ? '#10b981' : '#3b82f6';
+        const barColor = isPhase ? '#1e293b' : r.done ? '#059669' : '#2563eb';
         drawBar(cur.start, cur.finish, barY, barH, barColor);
       }
       if (split && gapStart && gapEnd) {
         ctx.save();
-        ctx.strokeStyle = '#fb923c';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 3]);
         ctx.beginPath();
         ctx.moveTo(xOfDate(gapStart), barY + barH / 2);
         ctx.lineTo(xOfDateEnd(gapEnd), barY + barH / 2);
@@ -440,13 +447,13 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
         ctx.restore();
       }
       if (split && orangeEnd && !gapEnd && lateStart! <= orangeEnd) {
-        drawBar(lateStart!, orangeEnd, barY, barH, '#fb923c');
+        drawBar(lateStart!, orangeEnd, barY, barH, '#f97316');
       }
       if (split && redStart && redStart <= cur.finish!) {
-        drawBar(redStart, cur.finish!, barY, barH, '#ef4444');
+        drawBar(redStart, cur.finish!, barY, barH, '#dc2626');
       }
       if (!split && late && lateStart && lateStart <= cur.finish!) {
-        drawBar(lateStart, cur.finish!, barY, barH, '#ef4444');
+        drawBar(lateStart, cur.finish!, barY, barH, '#dc2626');
       }
     }
   });
@@ -504,13 +511,13 @@ export async function exportGanttToPng(opts: GanttPngExportOptions): Promise<str
   // ── 5. 今天紅線 ──
   if (showTodayLine) {
     const tx = xOfDate(today);
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
-    ctx.fillRect(tx - 0.75, tableY + headerH, 1.5, items.length * rowH);
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.9)';
+    ctx.fillRect(tx - 1, tableY + headerH, 2.2, items.length * rowH);
   }
 
   // 外框線
-  ctx.strokeStyle = '#cbd5e1';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.5;
   ctx.strokeRect(tableX, tableY, tableW, tableH);
 
   // ── 6. 觸發下載 ──
