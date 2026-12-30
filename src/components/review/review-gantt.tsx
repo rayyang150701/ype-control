@@ -311,15 +311,34 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
   const todayLeft = `${pos(today)}%`;
   const baseLabel = base === 'baseline' ? '開案版本' : '上次檢討';
 
+  const isNotYetStarted = (r: TaskRow, cmp: { start: DateStr | null; finish: DateStr | null } | null) => {
+    const cur = r.current;
+    const delay = cmp?.finish && cur.finish ? diffDays(cmp.finish, cur.finish) : null;
+    return (
+      r.depth > 1 &&
+      !r.done &&
+      r.progress === 0 &&
+      !r.task.actualStart &&
+      !!cur.start &&
+      cur.start > today &&
+      (delay === null || delay <= 0) &&
+      r.pushedDays === 0
+    );
+  };
+
   const linkSegs: Seg[] = [];
   if (showLinks && links?.length && geo && geo.width > 0) {
     const byUid = new Map(items.map((item) => [item.r.task.uid, item]));
     const px = (d: DateStr) => (pos(d) / 100) * geo.width;
     const pxEnd = (d: DateStr) => (pos(addDays(d, 1)) / 100) * geo.width;
-    const yOf = (r: TaskRow) => {
-      const g = geo.rows.get(r.task.uid);
+    const yOf = (item: { r: TaskRow; cmp: { start: DateStr | null; finish: DateStr | null } | null }) => {
+      const g = geo.rows.get(item.r.task.uid);
       if (!g) return null;
-      return onlyBase ? g.top + g.h * 0.5 : g.top + g.h * (r.depth === 1 ? 0.48 : 0.44) + (r.depth === 1 ? 4 : 6);
+      if (onlyBase) return g.top + g.h * 0.5;
+      if (isNotYetStarted(item.r, item.cmp) && item.cmp?.start && item.cmp?.finish) {
+        return g.top + g.h * 0.18 + 2;
+      }
+      return g.top + g.h * (item.r.depth === 1 ? 0.48 : 0.44) + (item.r.depth === 1 ? 4 : 6);
     };
     for (const l of links) {
       const pi = byUid.get(l.predId);
@@ -328,8 +347,8 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
       const pSpan = onlyBase ? pi.cmp : pi.r.current;
       const qSpan = onlyBase ? qi.cmp : qi.r.current;
       if (!pSpan?.start || !pSpan?.finish || !qSpan?.start || !qSpan?.finish) continue;
-      const y1 = yOf(pi.r);
-      const y2 = yOf(qi.r);
+      const y1 = yOf(pi);
+      const y2 = yOf(qi);
       if (y1 === null || y2 === null) continue;
       const fromEnd = l.type === 'FS' || l.type === 'FF';
       const toEnd = l.type === 'FF' || l.type === 'SF';
@@ -757,7 +776,7 @@ export function ReviewGantt({ rows, base, lastReview, today, highlightUid, links
                       {cmp?.start && cmp.finish && (
                         <div className="absolute h-1 rounded bg-slate-400 print:h-[3px]" style={{ ...span(cmp.start, cmp.finish), top: '18%' }} title={`${baseLabel}：${fmtDate(cmp.start)} – ${fmtDate(cmp.finish)}`} />
                       )}
-                      {cur.start && cur.finish && (
+                      {cur.start && cur.finish && !isNotYetStarted(r, cmp) && (
                         <div
                           className={`absolute rounded-sm ${barColor} ${isPhase ? 'h-2 print:h-1.5' : 'h-3 print:h-2'}`}
                           style={{ ...span(cur.start, cur.finish), top: isPhase ? '48%' : '44%' }}
